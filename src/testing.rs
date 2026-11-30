@@ -7,7 +7,7 @@ use bevy::state::app::StatesPlugin;
 use bevy::time::TimeUpdateStrategy;
 
 use crate::game::{GamePlugin, GameState};
-use crate::mechanics::PhasePlugin;
+use crate::mechanics::{MechanicsPlugins, PhasePlugin};
 
 /// One fixed timestep at Bevy's default 64 Hz.
 pub const STEP: Duration = Duration::from_micros(15_625);
@@ -18,7 +18,8 @@ pub trait TestApp {
     /// time by exactly one fixed timestep.
     fn headless() -> Self;
 
-    /// A headless app with the game flow, asset storage and input resources.
+    /// A headless app with the shared mechanics plugins, the game flow, asset storage and input
+    /// resources.
     fn level() -> Self;
 
     /// Switches to `state` and runs the transition.
@@ -47,6 +48,7 @@ impl TestApp for App {
             MinimalPlugins,
             StatesPlugin,
             AssetPlugin::default(),
+            MechanicsPlugins,
             GamePlugin,
         ))
         .init_asset::<Mesh>()

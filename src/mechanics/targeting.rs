@@ -273,12 +273,12 @@ mod tests {
     #[test]
     fn target_set_by_another_behaviour_is_left_alone() {
         let mut app = targeting_app();
-        let crop = spawn_tagged(&mut app, &["crop"], Vec2::new(1.0, 0.0));
+        let other = spawn_tagged(&mut app, &["other"], Vec2::new(1.0, 0.0));
         let agent = spawn_agent(&mut app, only(&["enemy"]), 3.0, Vec2::ZERO);
-        app.world_mut().entity_mut(agent).insert(Target(crop));
+        app.world_mut().entity_mut(agent).insert(Target(other));
 
         app.update();
-        assert_eq!(target_of(&app, agent), Some(crop));
+        assert_eq!(target_of(&app, agent), Some(other));
 
         let enemy = spawn_tagged(&mut app, &["enemy"], Vec2::new(2.0, 0.0));
         app.update();

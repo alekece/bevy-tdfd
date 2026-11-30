@@ -1,13 +1,17 @@
 //! Game flow shared by every gameplay plugin.
 //!
-//! Owns the app states, the schedule sets gameplay systems join, the level clock and the difficulty
-//! choice. Gameplay plugins put their systems in a [`GameSet`] instead of ordering themselves against
-//! each other, so adding or removing a plugin never breaks another plugin's ordering.
+//! Owns the app states, the game's own schedule sets, the level clock and the difficulty choice.
+//! Simulation systems run in the mechanics' [`Phase`] sets; this plugin adds [`GameSet::Clock`]
+//! before them and [`GameSet::Outcome`] after them, and gates all of them so they only run while a
+//! level is played and [`LevelStatus::Running`]. Input and presentation run in `Update`, gated the
+//! same way.
 
 use std::time::Duration;
 
 use bevy::prelude::*;
 use serde::Deserialize;
+
+use crate::mechanics::Phase;
 
 /// Top-level flow of the game.
 #[derive(States, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -128,43 +132,21 @@ pub enum LevelStatus {
     Ended(LevelOutcome),
 }
 
-/// Schedule sets every gameplay plugin joins. All of them only run while a level is played and
+/// The game's own schedule sets. All of them only run while a level is played and
 /// [`LevelStatus::Running`].
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GameSet {
     /// `Update`: turn player input into orders.
     Input,
-    /// `FixedUpdate`: advance the level clock.
+    /// `FixedUpdate`, before every [`Phase`]: advance the level clock.
     Clock,
-    /// `FixedUpdate`: bring new entities into the level (waves).
-    Spawn,
-    /// `FixedUpdate`: each agent picks its intent for this tick.
-    Decide,
-    /// `FixedUpdate`: agents move according to their intent.
-    Move,
-    /// `FixedUpdate`: entities act (grow, attack, work) and send messages.
-    Act,
-    /// `FixedUpdate`: apply the consequences of the actions (damage and deaths).
-    Resolve,
-    /// `FixedUpdate`: check for level completion after damage and deaths.
+    /// `FixedUpdate`, after every [`Phase`]: check for level completion after damage and deaths.
     Outcome,
     /// `Update`: update visuals and UI from the simulation.
     Presentation,
 }
 
-/// Converts a position on the ground plane to a world position.
-pub trait GroundPosition {
-    /// The world position at ground height.
-    fn on_ground(self) -> Vec3;
-}
-
-impl GroundPosition for Vec2 {
-    fn on_ground(self) -> Vec3 {
-        Vec3::new(self.x, 0.0, self.y)
-    }
-}
-
-/// Owns the game states, the shared schedule sets and the level clock.
+/// Owns the game states, the game schedule sets and the level clock; gates the simulation phases.
 pub struct GamePlugin;
 
 impl Plugin for GamePlugin {
@@ -184,11 +166,17 @@ impl Plugin for GamePlugin {
                 FixedUpdate,
                 (
                     GameSet::Clock,
-                    GameSet::Spawn,
-                    GameSet::Decide,
-                    GameSet::Move,
-                    GameSet::Act,
-                    GameSet::Resolve,
+                    Phase::Spawn,
+                    Phase::Choose,
+                    Phase::Steer,
+                    Phase::Override,
+                    Phase::Move,
+                    Phase::Constrain,
+                    Phase::Progress,
+                    Phase::Sense,
+                    Phase::Tick,
+                    Phase::React,
+                    Phase::Resolve,
                     GameSet::Outcome,
                 )
                     .chain()

@@ -1,0 +1,851 @@
+//! The farmer: the player's character, its orders, inventory, gold and mana.
+//!
+//! Owns the [`FarmerConfig`] and [`SeedConfig`] sections of the level, the [`Farmer`] marker and
+//! the farmer's orders. The farmer is only composition: movement walks it ([`MoveTo`], [`Pursue`]),
+//! harvest picks its [`Target`] crop, mana regenerates its [`Mana`], and it holds the [`Inventory`]
+//! and [`Gold`] that trade and recruiting use.
+//!
+//! - Right click ([`OrderAt`]): walk, plant on an empty plot, or harvest a ripe crop. An accepted
+//!   order cancels the pending one ([`CancelOrders`]); a [`Busy`] farmer refuses new orders. Each
+//!   action owns `Busy`: planting from arrival to the end of the work, harvesting while
+//!   [`Harvesting`], spells while casting.
+//! - Planting consumes one seed item and plants the seed's crop recipe, in [`Phase::React`].
+//! - Every [`Harvested`] item, by anyone, goes to the farmer's inventory in [`Phase::Resolve`].
+//! - `E` ([`Eat`]) applies the effect of the first edible item; `S` sells to the peddler.
+
+use std::time::Duration;
+
+use bevy::prelude::*;
+use serde::Deserialize;
+
+use crate::content::{Crop, RecipeVisuals, Recipes};
+use crate::game::{DifficultySettings, GameSet, GameState, SelectedDifficulty};
+use crate::level::validate::{LevelError, LevelValue, Validate};
+use crate::map::{MapLayout, Peddler, PlantPlot};
+use crate::mechanics::Phase;
+use crate::mechanics::growth::Ripe;
+use crate::mechanics::harvest::{HarvestWork, Harvested, Harvester, Harvesting};
+use crate::mechanics::inventory::Inventory;
+use crate::mechanics::mana::{Mana, ManaRegeneration};
+use crate::mechanics::movement::{GroundPosition, MoveSpeed, MoveTo, Pursue};
+use crate::mechanics::stat::Stat;
+use crate::mechanics::targeting::Target;
+use crate::mechanics::timer::{TimerFinished, TimerPlugin, WhenIdle};
+use crate::mechanics::trade::{Gold, Sell};
+use crate::stage::CursorGround;
+
+/// How close the farmer gets to a crop to harvest it, in world units.
+const REACH: f32 = 0.6;
+/// How far from a plot's center a click or a crop still counts as on the plot, in world units.
+const PLOT_RADIUS: f32 = 0.8;
+const FARMER_COLOR: Color = Color::srgb(0.85, 0.55, 0.3);
+
+/// Farmer values of a level.
+#[derive(Resource, Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FarmerConfig {
+    /// Walking speed, in world units per second.
+    pub speed: f32,
+    /// Time the farmer spends planting or harvesting.
+    #[serde(with = "humantime_serde")]
+    pub action_time: Duration,
+    pub mana: ManaConfig,
+}
+
+impl Validate for FarmerConfig {
+    fn validate(&self, field: &str) -> Result<(), LevelError> {
+        self.action_time.positive(&format!("{field}.action_time"))?;
+        self.speed.positive(&format!("{field}.speed"))?;
+        self.mana.validate(&format!("{field}.mana"))
+    }
+}
+
+/// The farmer's mana pool.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ManaConfig {
+    pub max: f32,
+    /// Mana regained per second.
+    pub regeneration: f32,
+}
+
+impl Validate for ManaConfig {
+    fn validate(&self, field: &str) -> Result<(), LevelError> {
+        self.max.positive(&format!("{field}.max"))?;
+        self.regeneration
+            .non_negative(&format!("{field}.regeneration"))
+    }
+}
+
+/// What the farmer plants: one `item` from the inventory becomes the `crop` recipe.
+#[derive(Resource, Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SeedConfig {
+    /// Inventory item consumed by planting; starting seeds are this item.
+    pub item: String,
+    /// Id of the crop recipe planted.
+    pub crop: String,
+}
+
+/// The player's farmer.
+#[derive(Component, Debug)]
+pub struct Farmer;
+
+/// The farmer is on its way to plant at `plot`, or planting there once arrived.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+#[component(storage = "SparseSet")]
+pub struct Planting {
+    pub plot: Vec2,
+}
+
+/// Time planting takes, advancing once the farmer arrived at the plot.
+#[derive(Component, Debug, Clone, Deref, DerefMut)]
+pub struct PlantWork(Timer);
+
+impl PlantWork {
+    fn new(duration: Duration) -> Self {
+        Self(Timer::new(duration, TimerMode::Once))
+    }
+}
+
+/// The farmer is in the middle of an action and refuses new orders.
+#[derive(Component, Debug)]
+#[component(storage = "SparseSet")]
+pub struct Busy;
+
+/// The player orders the farmer at `position`: walk, plant or harvest.
+#[derive(Event, Debug, Clone, Copy)]
+pub struct OrderAt {
+    pub position: Vec2,
+}
+
+/// The farmer eats the first edible item of its inventory.
+#[derive(Event, Debug)]
+pub struct Eat;
+
+/// Meshes and materials of the farmer.
+#[derive(Resource, Debug)]
+struct FarmerAssets {
+    mesh: Handle<Mesh>,
+    material: Handle<StandardMaterial>,
+}
+
+impl FromWorld for FarmerAssets {
+    fn from_world(world: &mut World) -> Self {
+        let mesh = world
+            .resource_mut::<Assets<Mesh>>()
+            .add(Capsule3d::new(0.3, 0.7));
+
+        Self {
+            mesh,
+            material: world
+                .resource_mut::<Assets<StandardMaterial>>()
+                .add(FARMER_COLOR),
+        }
+    }
+}
+
+/// Cancels a pending order of the farmer.
+pub trait CancelOrders {
+    /// Removes every pending order: a destination, a target and an unstarted planting.
+    fn cancel_orders(&mut self) -> &mut Self;
+}
+
+impl CancelOrders for EntityCommands<'_> {
+    fn cancel_orders(&mut self) -> &mut Self {
+        self.remove::<(MoveTo, Target, Planting, PlantWork)>()
+    }
+}
+
+/// Spawns the farmer and runs its orders.
+pub struct FarmerPlugin;
+
+impl Plugin for FarmerPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_plugins(
+            TimerPlugin::<PlantWork>::default()
+                .active_when::<(With<Planting>, Without<MoveTo>)>()
+                .when_idle(WhenIdle::Pause),
+        )
+        .init_resource::<FarmerAssets>()
+        .add_observer(order_at)
+        .add_observer(eat)
+        .add_observer(busy_while_harvesting)
+        .add_observer(free_after_harvesting)
+        .add_systems(OnEnter(GameState::InLevel), spawn_farmer)
+        .add_systems(
+            Update,
+            (order_farmer, request_eating, request_sale).in_set(GameSet::Input),
+        )
+        .add_systems(
+            FixedUpdate,
+            (
+                start_planting.in_set(Phase::Sense),
+                plant.in_set(Phase::React),
+                collect_harvests.in_set(Phase::Resolve),
+            ),
+        );
+    }
+}
+
+fn spawn_farmer(
+    mut commands: Commands,
+    config: Res<FarmerConfig>,
+    seed: Res<SeedConfig>,
+    layout: Res<MapLayout>,
+    difficulties: Res<DifficultySettings>,
+    difficulty: Res<SelectedDifficulty>,
+    assets: Res<FarmerAssets>,
+) {
+    let starting = difficulties.starting_resources(difficulty.0);
+    let mut inventory = Inventory::default();
+
+    inventory.add(&seed.item, starting.seeds);
+
+    let mut farmer = commands.spawn((
+        Name::new("Farmer"),
+        Farmer,
+        Stat::<MoveSpeed>::new(config.speed),
+        Mana::full(config.mana.max),
+        Stat::<ManaRegeneration>::new(config.mana.regeneration),
+        inventory,
+        Gold::new(starting.gold),
+        Harvester { reach: REACH },
+        HarvestWork::new(config.action_time),
+        Pursue { distance: REACH },
+        Mesh3d(assets.mesh.clone()),
+        MeshMaterial3d(assets.material.clone()),
+        Transform::from_translation(layout.farmer_start.on_ground()),
+        DespawnOnExit(GameState::InLevel),
+    ));
+
+    // The farmer starts the level by planting the first plot.
+    if let Some(plot) = layout.plots.first().copied() {
+        farmer.insert((
+            MoveTo(plot),
+            Planting { plot },
+            PlantWork::new(config.action_time),
+        ));
+    }
+}
+
+/// Right click: order the farmer at the cursor.
+fn order_farmer(
+    mut commands: Commands,
+    mouse: Res<ButtonInput<MouseButton>>,
+    cursor: Res<CursorGround>,
+) {
+    if !mouse.just_pressed(MouseButton::Right) {
+        return;
+    }
+
+    if let Some(position) = cursor.0 {
+        commands.trigger(OrderAt { position });
+    }
+}
+
+/// `E`: eat something.
+fn request_eating(mut commands: Commands, keys: Res<ButtonInput<KeyCode>>) {
+    if keys.just_pressed(KeyCode::KeyE) {
+        commands.trigger(Eat);
+    }
+}
+
+/// `S`: sell everything the peddler buys.
+fn request_sale(
+    mut commands: Commands,
+    keys: Res<ButtonInput<KeyCode>>,
+    farmer: Single<Entity, With<Farmer>>,
+    peddler: Single<Entity, With<Peddler>>,
+) {
+    if keys.just_pressed(KeyCode::KeyS) {
+        commands.trigger(Sell {
+            seller: *farmer,
+            trader: *peddler,
+        });
+    }
+}
+
+/// Walks there, and plants or harvests when the position is on a plot.
+fn order_at(
+    order: On<OrderAt>,
+    mut commands: Commands,
+    config: Res<FarmerConfig>,
+    seed: Res<SeedConfig>,
+    farmer: Single<(Entity, &Inventory, Has<Busy>), With<Farmer>>,
+    plots: Query<&Transform, With<PlantPlot>>,
+    crops: Query<(Entity, &Transform, Has<Ripe>), With<Crop>>,
+) {
+    let (farmer, inventory, busy) = *farmer;
+
+    if busy {
+        info!("The farmer is busy");
+
+        return;
+    }
+
+    let mut farmer = commands.entity(farmer);
+    farmer.cancel_orders();
+
+    let clicked_plot = plots
+        .iter()
+        .map(|plot| plot.translation.xz())
+        .find(|plot| plot.distance(order.position) < PLOT_RADIUS);
+
+    let Some(plot) = clicked_plot else {
+        farmer.insert(MoveTo(order.position));
+
+        return;
+    };
+
+    let crop = crops
+        .iter()
+        .find(|(_, crop, _)| crop.translation.xz().distance(plot) < PLOT_RADIUS);
+
+    match crop {
+        Some((crop, _, true)) => {
+            farmer.insert(Target(crop));
+        }
+        Some(_) => {
+            farmer.insert(MoveTo(plot));
+        }
+        None if inventory.count(&seed.item) > 0 => {
+            farmer.insert((
+                MoveTo(plot),
+                Planting { plot },
+                PlantWork::new(config.action_time),
+            ));
+        }
+        None => {
+            info!("No seed left to plant");
+            farmer.insert(MoveTo(plot));
+        }
+    }
+}
+
+/// Eats the first edible item of the farmer's inventory and applies its effect.
+fn eat(
+    _: On<Eat>,
+    mut commands: Commands,
+    recipes: Res<Recipes>,
+    farmer: Single<(Entity, &mut Inventory), With<Farmer>>,
+) {
+    let (farmer, mut inventory) = farmer.into_inner();
+    let edible = inventory.iter().find_map(|(item, _)| {
+        let effect = recipes.crops.get(item)?.eat?;
+
+        Some((item.to_owned(), effect))
+    });
+
+    let Some((item, effect)) = edible else {
+        info!("Nothing to eat");
+
+        return;
+    };
+
+    inventory.take(&item);
+    effect.apply(&mut commands, farmer, "eat");
+}
+
+fn busy_while_harvesting(
+    harvesting: On<Add<Harvesting>>,
+    mut commands: Commands,
+    farmers: Query<(), With<Farmer>>,
+) {
+    if farmers.contains(harvesting.entity) {
+        commands.entity(harvesting.entity).insert(Busy);
+    }
+}
+
+fn free_after_harvesting(
+    harvesting: On<Remove<Harvesting>>,
+    mut commands: Commands,
+    farmers: Query<(), With<Farmer>>,
+) {
+    if farmers.contains(harvesting.entity) {
+        commands.entity(harvesting.entity).try_remove::<Busy>();
+    }
+}
+
+/// The farmer arrived at its plot: planting starts and the farmer is busy until it ends.
+fn start_planting(
+    mut commands: Commands,
+    arrived: Query<Entity, (With<Planting>, Without<MoveTo>, Without<Busy>)>,
+) {
+    for farmer in &arrived {
+        commands.entity(farmer).insert(Busy);
+    }
+}
+
+/// Plants the seed's crop when the work finishes, if the plot is still free and a seed is left.
+fn plant(
+    mut commands: Commands,
+    mut finished: MessageReader<TimerFinished<PlantWork>>,
+    seed: Res<SeedConfig>,
+    recipes: Res<Recipes>,
+    visuals: Res<RecipeVisuals>,
+    mut farmers: Query<(&Planting, &mut Inventory)>,
+    plots: Query<&Transform, With<PlantPlot>>,
+    crops: Query<&Transform, With<Crop>>,
+) {
+    for work in finished.read() {
+        let Ok((planting, mut inventory)) = farmers.get_mut(work.entity) else {
+            continue;
+        };
+
+        let plot = planting.plot;
+
+        commands
+            .entity(work.entity)
+            .remove::<(Planting, PlantWork, Busy)>();
+
+        let plot_exists = plots
+            .iter()
+            .any(|candidate| candidate.translation.xz().distance(plot) < PLOT_RADIUS);
+        let occupied = crops
+            .iter()
+            .any(|crop| crop.translation.xz().distance(plot) < PLOT_RADIUS);
+
+        if !plot_exists || occupied || inventory.count(&seed.item) == 0 {
+            continue;
+        }
+
+        if recipes
+            .spawn_crop(&mut commands, &visuals, &seed.crop, plot)
+            .is_some()
+        {
+            inventory.take(&seed.item);
+        }
+    }
+}
+
+/// Every harvest, by the farmer or anyone else, goes to the farmer's inventory.
+fn collect_harvests(
+    mut harvested: MessageReader<Harvested>,
+    farmer: Single<&mut Inventory, With<Farmer>>,
+) {
+    let mut inventory = farmer.into_inner();
+
+    for harvest in harvested.read() {
+        inventory.add(&harvest.item, harvest.amount);
+    }
+}
+
+/// A farm shared by the tests of the farmer, rabbits and spells.
+#[cfg(test)]
+pub mod testing {
+    use std::collections::BTreeMap;
+
+    use super::*;
+    use crate::content::Effect;
+    use crate::content::effect::StatKind;
+    use crate::content::testing::{RecipeApp, crop};
+    use crate::game::StartingResources;
+    use crate::map::testing::layout;
+    use crate::mechanics::flee::FleePlugin;
+    use crate::mechanics::growth::GrowthPlugin;
+    use crate::mechanics::harvest::HarvestPlugin;
+    use crate::mechanics::mana::ManaPlugin;
+    use crate::mechanics::movement::MovementPlugin;
+    use crate::mechanics::targeting::Targets;
+    use crate::mechanics::trade::TradePlugin;
+    use crate::rabbits::{RabbitConfig, RabbitsPlugin};
+    use crate::spells::{Spell, SpellsConfig, SpellsPlugin};
+    use crate::testing::TestApp;
+
+    pub const PLOT_A: Vec2 = Vec2::new(0.0, 0.0);
+    pub const PLOT_B: Vec2 = Vec2::new(6.0, 0.0);
+    pub const SECOND: Duration = Duration::from_secs(1);
+    pub const SEED: &str = "a_seed";
+
+    /// The level sections of the farm, before the level starts.
+    pub struct Farm {
+        pub farmer: FarmerConfig,
+        pub rabbits: RabbitConfig,
+        pub spells: SpellsConfig,
+        pub seeds: u32,
+    }
+
+    impl Farm {
+        /// A fast farmer, no rabbits and a Growth Boost doubling growth for a minute.
+        pub fn new(seeds: u32) -> Self {
+            Self {
+                farmer: FarmerConfig {
+                    speed: 100.0,
+                    action_time: SECOND,
+                    mana: ManaConfig {
+                        max: 10.0,
+                        regeneration: 1.0,
+                    },
+                },
+                rabbits: RabbitConfig {
+                    count: 0,
+                    speed: 2.0,
+                    harvest_time: SECOND,
+                    flee_radius: 3.0,
+                    flee_from: Targets::Only(vec!["enemy".to_owned()]),
+                },
+                spells: SpellsConfig {
+                    growth_boost: Spell {
+                        mana_cost: 4.0,
+                        cast_time: SECOND,
+                        radius: 3.0,
+                        effect: Effect {
+                            stat: StatKind::GrowthRate,
+                            multiplier: 2.0,
+                            duration: Duration::from_secs(60),
+                        },
+                    },
+                },
+                seeds,
+            }
+        }
+
+        /// A level with plots at [`PLOT_A`] and [`PLOT_B`], the farmer on [`PLOT_A`] and the
+        /// rabbits' home at (0, 8), started.
+        pub fn start(self) -> App {
+            let mut app = App::level();
+            let mut layout = layout();
+            layout.plots = vec![PLOT_A, PLOT_B];
+            layout.farmer_start = PLOT_A;
+            layout.rabbit_home = Vec2::new(0.0, 8.0);
+
+            app.add_plugins((
+                MovementPlugin,
+                GrowthPlugin,
+                HarvestPlugin,
+                ManaPlugin,
+                TradePlugin,
+                FleePlugin,
+                FarmerPlugin,
+                RabbitsPlugin,
+                SpellsPlugin,
+            ))
+            .with_recipes(Recipes {
+                crops: BTreeMap::from([("a".to_owned(), crop(Duration::from_secs(10)))]),
+                ..default()
+            })
+            .init_resource::<CursorGround>()
+            .insert_resource(self.farmer)
+            .insert_resource(SeedConfig {
+                item: SEED.to_owned(),
+                crop: "a".to_owned(),
+            })
+            .insert_resource(self.rabbits)
+            .insert_resource(self.spells)
+            .insert_resource(layout)
+            .insert_resource(DifficultySettings::uniform(StartingResources {
+                seeds: self.seeds,
+                gold: 0,
+            }));
+
+            for plot in [PLOT_A, PLOT_B] {
+                app.world_mut()
+                    .spawn((PlantPlot, Transform::from_translation(plot.on_ground())));
+            }
+
+            app.enter(GameState::InLevel);
+
+            app
+        }
+    }
+
+    /// Test helpers for a farm [`App`].
+    pub trait FarmApp {
+        fn crops(&mut self) -> Vec<Entity>;
+
+        fn farmer(&mut self) -> Entity;
+
+        /// How many of `item` the farmer holds.
+        fn held(&mut self, item: &str) -> u32;
+
+        fn mana(&mut self) -> f32;
+
+        /// Orders the farmer at `position`, as a right click there would.
+        fn order_at(&mut self, position: Vec2) -> &mut Self;
+    }
+
+    impl FarmApp for App {
+        fn crops(&mut self) -> Vec<Entity> {
+            self.world_mut()
+                .query_filtered::<Entity, With<Crop>>()
+                .iter(self.world())
+                .collect()
+        }
+
+        fn farmer(&mut self) -> Entity {
+            self.world_mut()
+                .query_filtered::<Entity, With<Farmer>>()
+                .single(self.world())
+                .unwrap()
+        }
+
+        fn held(&mut self, item: &str) -> u32 {
+            let farmer = self.farmer();
+
+            self.world().get::<Inventory>(farmer).unwrap().count(item)
+        }
+
+        fn mana(&mut self) -> f32 {
+            let farmer = self.farmer();
+
+            self.world().get::<Mana>(farmer).unwrap().current()
+        }
+
+        fn order_at(&mut self, position: Vec2) -> &mut Self {
+            // Triggering from outside a system leaves the observers' commands queued.
+            self.world_mut().trigger(OrderAt { position });
+            self.world_mut().flush();
+
+            self
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::testing::{Farm, FarmApp, PLOT_A, PLOT_B, SECOND, SEED};
+    use super::*;
+    use crate::mechanics::growth::Growth;
+    use crate::mechanics::harvest::Harvestable;
+    use crate::mechanics::stat::ModifierOf;
+    use crate::mechanics::targeting::Tags;
+    use crate::mechanics::trade::Trade;
+    use crate::testing::{STEP, TestApp};
+
+    #[test]
+    fn planting_requires_and_consumes_a_seed() {
+        let mut app = Farm::new(1).start();
+
+        // The farmer starts the level by planting the first plot.
+        app.advance_by(2 * SECOND);
+        assert_eq!(app.crops().len(), 1);
+        assert_eq!(app.held(SEED), 0);
+
+        app.order_at(PLOT_B).advance_by(2 * SECOND);
+        assert_eq!(app.crops().len(), 1);
+    }
+
+    #[test]
+    fn seeds_are_inventory_items() {
+        let mut app = Farm::new(2).start();
+
+        assert_eq!(app.held(SEED), 2);
+
+        let farmer = app.farmer();
+        app.world_mut()
+            .get_mut::<Inventory>(farmer)
+            .unwrap()
+            .retain(|item, _| item != SEED);
+        app.advance_by(2 * SECOND);
+
+        // Without the seed item nothing is planted.
+        assert!(app.crops().is_empty());
+    }
+
+    #[test]
+    fn planted_crop_comes_from_the_seed_recipe() {
+        let mut app = Farm::new(1).start();
+
+        app.advance_by(2 * SECOND);
+
+        let crop = app.crops()[0];
+        assert_eq!(
+            app.world().get::<Tags>(crop),
+            Some(&Tags::new(["crop", "a"]))
+        );
+    }
+
+    #[test]
+    fn harvesting_resets_crop_growth_and_awards_one_yield() {
+        let mut app = Farm::new(1).start();
+
+        app.advance_by(12 * SECOND);
+        let crop = app.crops()[0];
+        assert!(app.world().get::<Growth>(crop).unwrap().is_ripe());
+
+        app.order_at(PLOT_A).advance_by(2 * SECOND);
+
+        let growth = app.world().get::<Growth>(crop).unwrap();
+        assert!(!growth.is_ripe());
+        assert!(growth.progress() < 0.2);
+        assert_eq!(app.held("a"), 1);
+
+        app.order_at(PLOT_A).advance_by(2 * SECOND);
+        assert_eq!(app.held("a"), 1);
+    }
+
+    #[test]
+    fn crop_ripening_this_tick_is_harvested_this_tick() {
+        let mut app = Farm::new(0).start();
+        let crop = app
+            .world_mut()
+            .spawn((
+                Crop,
+                Growth::new(STEP),
+                Harvestable {
+                    item: "a".to_owned(),
+                    amount: 1,
+                },
+                Transform::from_translation(PLOT_A.on_ground()),
+            ))
+            .id();
+        let farmer = app.farmer();
+        app.world_mut()
+            .entity_mut(farmer)
+            .insert((Target(crop), HarvestWork::new(STEP)));
+
+        app.update();
+
+        assert_eq!(app.held("a"), 1);
+    }
+
+    #[test]
+    fn busy_farmer_refuses_orders_until_the_action_finishes() {
+        let mut app = Farm::new(2).start();
+        let farmer = app.farmer();
+
+        // Arrived at the first plot and planting.
+        app.advance_by(SECOND / 2);
+        app.order_at(PLOT_B).update();
+        assert!(app.world().get::<Planting>(farmer).is_some());
+        assert!(app.world().get::<MoveTo>(farmer).is_none());
+
+        app.advance_by(SECOND);
+        app.order_at(PLOT_B);
+        assert_eq!(
+            app.world().get::<Planting>(farmer),
+            Some(&Planting { plot: PLOT_B })
+        );
+    }
+
+    #[test]
+    fn harvesting_farmer_is_busy() {
+        let mut app = Farm::new(1).start();
+        let farmer = app.farmer();
+
+        app.advance_by(12 * SECOND);
+        app.order_at(PLOT_A).advance_by(SECOND / 2);
+        assert!(app.world().get::<Harvesting>(farmer).is_some());
+        assert!(app.world().get::<Busy>(farmer).is_some());
+
+        app.order_at(PLOT_B);
+        assert!(app.world().get::<MoveTo>(farmer).is_none());
+
+        app.advance_by(SECOND);
+        assert!(app.world().get::<Busy>(farmer).is_none());
+        assert_eq!(app.held("a"), 1);
+    }
+
+    #[test]
+    fn walk_order_cancels_a_pending_harvest() {
+        let mut farm = Farm::new(1);
+        farm.farmer.speed = 1.0;
+        let mut app = farm.start();
+        let farmer = app.farmer();
+
+        app.advance_by(12 * SECOND);
+        // Away from the ripe crop, the farmer is ordered to harvest, then to walk elsewhere.
+        let away = PLOT_A + Vec2::new(0.0, 5.0);
+        app.world_mut()
+            .get_mut::<Transform>(farmer)
+            .unwrap()
+            .translation = away.on_ground();
+        app.order_at(PLOT_A);
+        assert!(app.world().get::<Target>(farmer).is_some());
+
+        app.order_at(away + Vec2::X);
+        assert!(app.world().get::<Target>(farmer).is_none());
+        assert_eq!(
+            app.world().get::<MoveTo>(farmer),
+            Some(&MoveTo(away + Vec2::X))
+        );
+    }
+
+    #[test]
+    fn eating_applies_the_recipe_effect_for_its_duration() {
+        let mut farm = Farm::new(0);
+        farm.farmer.mana.max = 100.0;
+        let mut app = farm.start();
+        let farmer = app.farmer();
+        let full = app.mana();
+
+        app.world_mut()
+            .get_mut::<Mana>(farmer)
+            .unwrap()
+            .try_spend(full);
+        app.world_mut()
+            .get_mut::<Inventory>(farmer)
+            .unwrap()
+            .add("a", 1);
+        app.world_mut().trigger(Eat);
+        app.advance_by(SECOND);
+        assert!((app.mana() - 3.0).abs() < 0.1);
+        assert_eq!(app.held("a"), 0);
+
+        // The effect lasts five seconds, then regeneration is back to normal.
+        app.advance_by(5 * SECOND);
+        let before = app.mana();
+        app.advance_by(SECOND);
+        assert!((app.mana() - before - 1.0).abs() < 0.1);
+
+        // Without anything edible there is nothing to eat.
+        app.world_mut()
+            .get_mut::<Inventory>(farmer)
+            .unwrap()
+            .add("inedible", 1);
+        app.world_mut().trigger(Eat);
+        app.update();
+        let effects = app
+            .world_mut()
+            .query::<&ModifierOf>()
+            .iter(app.world())
+            .count();
+        assert_eq!(effects, 0);
+        assert_eq!(app.held("inedible"), 1);
+    }
+
+    #[test]
+    fn harvests_by_anyone_go_to_the_farmer() {
+        let mut app = Farm::new(0).start();
+        let harvester = app.world_mut().spawn_empty().id();
+
+        app.world_mut().write_message(Harvested {
+            harvester,
+            item: "a".to_owned(),
+            amount: 2,
+        });
+        app.update();
+
+        assert_eq!(app.held("a"), 2);
+    }
+
+    #[test]
+    fn selling_to_the_peddler_pays_the_farmer() {
+        let mut app = Farm::new(1).start();
+        let farmer = app.farmer();
+        let peddler = app
+            .world_mut()
+            .spawn((
+                Peddler,
+                Trade {
+                    buys: [("a".to_owned(), 5)].into(),
+                    sells: default(),
+                },
+            ))
+            .id();
+
+        app.world_mut()
+            .get_mut::<Inventory>(farmer)
+            .unwrap()
+            .add("a", 3);
+        app.world_mut().trigger(Sell {
+            seller: farmer,
+            trader: peddler,
+        });
+
+        assert_eq!(app.held("a"), 0);
+        assert_eq!(app.held(SEED), 1);
+        assert_eq!(app.world().get::<Gold>(farmer).unwrap().amount(), 15);
+    }
+}

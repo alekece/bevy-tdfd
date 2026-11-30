@@ -1,19 +1,25 @@
 //! Recruiting: buying defenders from the peddler and placing them.
 //!
-//! `K` starts placing the first defender the level's [`Trade`] sells, if the player can afford it,
-//! and cancels a placement in progress. A left click on the field triggers [`PlaceDefender`]: the spot
-//! must be on the [`Field`] and the new guard area must not overlap another [`Guard`]; gold is then
-//! spent and the defender recipe spawned. A preview ring, sized to the recipe's area, follows the
-//! cursor and turns red where placement is invalid. [`Placement`] tells the HUD what is going on.
+//! `K` starts placing the first defender the peddler's [`Trade`] sells, if the farmer's [`Gold`]
+//! affords it, and cancels a placement in progress. A left click on the field triggers
+//! [`PlaceDefender`]: the spot must be within movement's [`Bounds`] and the new guard area must not
+//! overlap another [`Guard`]'s; the farmer's gold is then spent and the defender recipe spawned. A
+//! preview ring, sized to the recipe's area, follows the cursor and turns red where placement is
+//! invalid; it uses the visuals plugin's [`AreaRingAssets`]. [`Placement`] tells the HUD what is
+//! going on.
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::content::{RecipeVisuals, Recipes};
-use crate::economy::{Gold, Trade};
-use crate::game::{GameSet, GameState, GroundPosition};
-use crate::guarding::{AreaRingAssets, Guard};
-use crate::stage::{CursorGround, Field};
+use crate::farmer::Farmer;
+use crate::game::{GameSet, GameState};
+use crate::map::Peddler;
+use crate::mechanics::guard::{Guard, GuardArea};
+use crate::mechanics::movement::{Bounds, GroundPosition, Home};
+use crate::mechanics::trade::{Gold, Trade};
+use crate::stage::CursorGround;
+use crate::visuals::AreaRingAssets;
 
 const INVALID_AREA_COLOR: Color = Color::srgba(0.95, 0.2, 0.2, 0.35);
 /// Height of the preview ring above the ground, so it does not flicker with it.
@@ -45,17 +51,23 @@ struct PlacementPreview;
 /// The guard areas already on the field.
 #[derive(SystemParam)]
 struct GuardAreas<'w, 's> {
-    guards: Query<'w, 's, &'static Guard>,
+    bounds: Res<'w, Bounds>,
+    guards: Query<'w, 's, (&'static Guard, &'static Home)>,
 }
 
 impl GuardAreas<'_, '_> {
     /// Whether a guard with an area of `radius` fits at `position`.
     fn fits(&self, position: Vec2, radius: f32) -> bool {
-        Field::contains(position)
+        let area = GuardArea {
+            center: position,
+            radius,
+        };
+
+        self.bounds.contains(position)
             && !self
                 .guards
                 .iter()
-                .any(|guard| guard.overlaps(position, radius))
+                .any(|(guard, home)| guard.area(home.0).overlaps(area))
     }
 }
 
@@ -82,7 +94,6 @@ pub struct RecruitingPlugin;
 impl Plugin for RecruitingPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Placement>()
-            .init_resource::<AreaRingAssets>()
             .init_resource::<InvalidAreaMaterial>()
             .add_observer(begin_placement)
             .add_observer(place_defender)
@@ -135,8 +146,8 @@ fn request_placement(
 
 fn begin_placement(
     _: On<BeginPlacement>,
-    gold: Res<Gold>,
-    trade: Res<Trade>,
+    gold: Single<&Gold, With<Farmer>>,
+    trade: Single<&Trade, With<Peddler>>,
     mut placement: ResMut<Placement>,
 ) {
     let Some((defender, price)) = trade.sells.iter().next() else {
@@ -175,8 +186,8 @@ fn place_on_click(
 fn place_defender(
     event: On<PlaceDefender>,
     mut commands: Commands,
-    mut gold: ResMut<Gold>,
-    trade: Res<Trade>,
+    mut gold: Single<&mut Gold, With<Farmer>>,
+    trade: Single<&Trade, With<Peddler>>,
     recipes: Res<Recipes>,
     visuals: Res<RecipeVisuals>,
     mut placement: ResMut<Placement>,
@@ -262,14 +273,17 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::combat::{CombatPlugin, Health};
     use crate::content::testing::{RecipeApp, defender};
     use crate::content::{Crop, Defender};
-    use crate::guarding::GuardingPlugin;
     use crate::map::PlantPlot;
-    use crate::movement::MovementPlugin;
-    use crate::targeting::{Tags, TargetingPlugin};
+    use crate::mechanics::guard::GuardPlugin;
+    use crate::mechanics::health::{Health, HealthPlugin};
+    use crate::mechanics::melee::MeleePlugin;
+    use crate::mechanics::movement::MovementPlugin;
+    use crate::mechanics::targeting::{Tags, TargetingPlugin};
+    use crate::stage::FIELD_HALF_SIZE;
     use crate::testing::TestApp;
+    use crate::visuals::VisualsPlugin;
 
     const AREA_COLOR: Color = Color::srgba(0.9, 0.8, 0.35, 0.2);
 
@@ -277,10 +291,12 @@ mod tests {
         let mut app = App::level();
 
         app.add_plugins((
-            CombatPlugin,
-            GuardingPlugin,
+            HealthPlugin,
+            MeleePlugin,
+            GuardPlugin,
             MovementPlugin,
             TargetingPlugin,
+            VisualsPlugin,
             RecruitingPlugin,
         ))
         .with_recipes(Recipes {
@@ -288,14 +304,26 @@ mod tests {
             ..default()
         })
         .init_resource::<CursorGround>()
-        .insert_resource(Gold::with_amount(gold))
-        .insert_resource(Trade {
-            buys: BTreeMap::new(),
-            sells: BTreeMap::from([("a".to_owned(), 5)]),
-        })
-        .enter(GameState::InLevel);
+        .insert_resource(Bounds::square(FIELD_HALF_SIZE));
+        app.world_mut().spawn((Farmer, Gold::new(gold)));
+        app.world_mut().spawn((
+            Peddler,
+            Trade {
+                buys: BTreeMap::new(),
+                sells: BTreeMap::from([("a".to_owned(), 5)]),
+            },
+        ));
+        app.enter(GameState::InLevel);
 
         app
+    }
+
+    fn gold(app: &mut App) -> u32 {
+        app.world_mut()
+            .query_filtered::<&Gold, With<Farmer>>()
+            .single(app.world())
+            .unwrap()
+            .amount()
     }
 
     fn placing() -> Placement {
@@ -342,7 +370,7 @@ mod tests {
         place(&mut app, Vec2::new(4.0, 0.0));
 
         assert_eq!(defender_count(&mut app), 1);
-        assert_eq!(app.world().resource::<Gold>().amount(), 5);
+        assert_eq!(gold(&mut app), 5);
         assert_eq!(*app.world().resource::<Placement>(), placing());
     }
 
@@ -352,10 +380,8 @@ mod tests {
         let guard = app
             .world_mut()
             .spawn((
-                Guard {
-                    home: Vec2::ZERO,
-                    radius: 3.0,
-                },
+                Guard { radius: 3.0 },
+                Home(Vec2::ZERO),
                 Transform::from_xyz(2.0, 0.0, 0.0),
             ))
             .id();
@@ -367,7 +393,7 @@ mod tests {
         app.update();
 
         assert_eq!(defender_count(&mut app), 0);
-        assert_eq!(app.world().resource::<Gold>().amount(), 10);
+        assert_eq!(gold(&mut app), 10);
         assert_eq!(*app.world().resource::<Placement>(), placing());
 
         app.world_mut()
@@ -381,17 +407,17 @@ mod tests {
         app.update();
 
         assert_eq!(defender_count(&mut app), 1);
-        assert_eq!(app.world().resource::<Gold>().amount(), 5);
+        assert_eq!(gold(&mut app), 5);
     }
 
     #[test]
     fn placement_outside_the_field_is_rejected() {
         let mut app = recruiting_app(10);
 
-        place(&mut app, Vec2::new(Field::HALF_SIZE + 1.0, 0.0));
+        place(&mut app, Vec2::new(FIELD_HALF_SIZE + 1.0, 0.0));
 
         assert_eq!(defender_count(&mut app), 0);
-        assert_eq!(app.world().resource::<Gold>().amount(), 10);
+        assert_eq!(gold(&mut app), 10);
     }
 
     #[test]
@@ -409,10 +435,8 @@ mod tests {
         assert_eq!(color, AREA_COLOR);
 
         app.world_mut().spawn((
-            Guard {
-                home: Vec2::ZERO,
-                radius: 4.0,
-            },
+            Guard { radius: 4.0 },
+            Home(Vec2::ZERO),
             Transform::default(),
         ));
         app.update();
@@ -434,7 +458,7 @@ mod tests {
         place(&mut app, Vec2::ZERO);
 
         assert_eq!(defender_count(&mut app), 1);
-        assert_eq!(app.world().resource::<Gold>().amount(), 0);
+        assert_eq!(gold(&mut app), 0);
     }
 
     #[test]
@@ -444,7 +468,7 @@ mod tests {
         place(&mut app, Vec2::ZERO);
 
         assert_eq!(defender_count(&mut app), 0);
-        assert_eq!(app.world().resource::<Gold>().amount(), 4);
+        assert_eq!(gold(&mut app), 4);
         assert_eq!(*app.world().resource::<Placement>(), Placement::Idle);
     }
 

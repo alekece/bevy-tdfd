@@ -120,17 +120,17 @@ mod tests {
     fn ripe_is_added_when_growth_completes() {
         let mut app = App::headless();
         app.add_plugins(GrowthPlugin);
-        let crop = app
+        let grower = app
             .world_mut()
             .spawn(Growth::new(Duration::from_secs(1)))
             .id();
 
         app.advance_by(Duration::from_millis(900));
 
-        assert!(app.world().get::<Ripe>(crop).is_none());
+        assert!(app.world().get::<Ripe>(grower).is_none());
 
         app.advance_by(Duration::from_millis(200));
 
-        assert!(app.world().get::<Ripe>(crop).is_some());
+        assert!(app.world().get::<Ripe>(grower).is_some());
     }
 }

@@ -1,16 +1,18 @@
 //! Heads-up display: the resources and controls the player needs while playing a level.
 //!
-//! Presentation only: reads the public resources and components of the gameplay plugins and never
-//! changes them.
+//! Presentation only: reads the farmer's components, the crystal's health and the placement mode,
+//! and never changes them.
 
 use bevy::prelude::*;
 
-use crate::combat::Health;
 use crate::content::Recipes;
-use crate::economy::{Gold, Inventory};
-use crate::farming::{Farmer, Mana, SeedStock};
+use crate::farmer::{Farmer, SeedConfig};
 use crate::game::{GameSet, GameState};
 use crate::map::Crystal;
+use crate::mechanics::health::Health;
+use crate::mechanics::inventory::Inventory;
+use crate::mechanics::mana::Mana;
+use crate::mechanics::trade::Gold;
 use crate::recruiting::Placement;
 
 const CONTROLS: &str = "Right click: walk, plant or harvest  |  G: Growth Boost  |  E: eat  |  S: sell  |  K + left click: hire";
@@ -65,12 +67,10 @@ fn spawn_hud(mut commands: Commands) {
 }
 
 fn show_resources(
-    gold: Res<Gold>,
-    seeds: Res<SeedStock>,
-    inventory: Res<Inventory>,
+    seed: Res<SeedConfig>,
     recipes: Res<Recipes>,
     placement: Res<Placement>,
-    farmer: Single<&Mana, With<Farmer>>,
+    farmer: Single<(&Gold, &Inventory, &Mana), With<Farmer>>,
     crystal: Query<&Health, With<Crystal>>,
     mut text: Single<
         &mut Text,
@@ -97,7 +97,7 @@ fn show_resources(
         ),
     >,
 ) {
-    let mana = *farmer;
+    let (gold, inventory, mana) = *farmer;
     let crops = recipes
         .crops
         .keys()
@@ -108,7 +108,7 @@ fn show_resources(
     text.0 = format!(
         "Gold {}   Seeds {}   {}   Mana {:.0}/{:.0}",
         gold.amount(),
-        seeds.seeds(),
+        inventory.count(&seed.item),
         crops,
         mana.current(),
         mana.max(),
@@ -136,12 +136,15 @@ mod tests {
         let mut app = App::level();
 
         app.add_plugins(HudPlugin)
-            .init_resource::<Gold>()
-            .init_resource::<SeedStock>()
-            .init_resource::<Inventory>()
+            .insert_resource(SeedConfig {
+                item: "a_seed".to_owned(),
+                crop: "a".to_owned(),
+            })
             .init_resource::<Recipes>()
-            .init_resource::<Placement>()
-            .enter(GameState::InLevel);
+            .init_resource::<Placement>();
+        app.world_mut()
+            .spawn((Farmer, Gold::new(0), Inventory::default(), Mana::full(10.0)));
+        app.enter(GameState::InLevel);
         app.update();
     }
 }

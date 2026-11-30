@@ -2,23 +2,24 @@
 //!
 //! Owns the category markers ([`Enemy`], [`Defender`], [`Crop`]), the [`Recipes`] read from the
 //! level file and the [`RecipeVisuals`] built once per recipe. Spawning a recipe copies its values
-//! into the behaviour components of movement, targeting, guarding, combat and growth and tags the
-//! entity with its category and id, so later recipe changes never alter live entities.
-//! [`RecipeStore`] replaces the recipes and rebuilds their visuals together.
+//! into the behaviour components of the mechanics (movement, targeting, guard, health, melee,
+//! growth, harvest) and tags the entity with its category and id, so later recipe changes never
+//! alter live entities. [`RecipeStore`] replaces the recipes and rebuilds their visuals together.
+//! Agent, crop, visual and effect recipes live in the child modules; each validates itself.
+
+pub mod agent;
+pub mod crop;
+pub mod effect;
+pub mod visual;
 
 use std::collections::BTreeMap;
-use std::time::Duration;
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use serde::Deserialize;
 
-use crate::combat::{Health, Melee};
-use crate::game::{GameState, GroundPosition};
-use crate::growth::{Growth, GrowthLook, Yield};
-use crate::guarding::Guard;
-use crate::movement::{FollowPath, Intent, Speed};
-use crate::targeting::{Sight, Tags, Targets};
+pub use crate::content::agent::AgentRecipe;
+pub use crate::content::crop::CropRecipe;
+pub use crate::content::effect::Effect;
 
 /// Tag shared by every enemy.
 pub const ENEMY_TAG: &str = "enemy";
@@ -29,190 +30,15 @@ pub const CROP_TAG: &str = "crop";
 
 /// An enemy, spawned from a recipe of the `enemies` section.
 #[derive(Component, Debug, Default)]
-#[require(Intent)]
 pub struct Enemy;
 
 /// A defender, spawned from a recipe of the `defenders` section.
 #[derive(Component, Debug, Default)]
-#[require(Intent)]
 pub struct Defender;
 
 /// A planted crop, spawned from a recipe of the `crops` section.
 #[derive(Component, Debug, Default)]
 pub struct Crop;
-
-/// An sRGB colour with components from 0 to 1.
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
-pub struct Rgb(pub f32, pub f32, pub f32);
-
-impl From<Rgb> for Color {
-    fn from(Rgb(red, green, blue): Rgb) -> Self {
-        Color::srgb(red, green, blue)
-    }
-}
-
-/// A simple low-poly shape. Sizes are in world units.
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
-pub enum Shape {
-    Sphere { radius: f32 },
-    Capsule { radius: f32, length: f32 },
-}
-
-impl Shape {
-    /// Height of the shape's center when it rests on the ground.
-    pub fn height(&self) -> f32 {
-        match *self {
-            Shape::Sphere { radius } => radius,
-            Shape::Capsule { radius, length } => radius + length / 2.0,
-        }
-    }
-
-    fn mesh(&self) -> Mesh {
-        match *self {
-            Shape::Sphere { radius } => Sphere::new(radius)
-                .mesh()
-                .ico(1)
-                .expect("one subdivision is valid"),
-            Shape::Capsule { radius, length } => Capsule3d::new(radius, length).into(),
-        }
-    }
-}
-
-/// How an agent looks.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Visual {
-    pub shape: Shape,
-    pub color: Rgb,
-}
-
-/// How an agent moves when it has no target.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub enum Roaming {
-    /// Walks the level path.
-    FollowPath,
-    /// Guards the area of radius `sight` around where it was placed.
-    Guard,
-}
-
-/// A melee attack.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct MeleeRecipe {
-    pub damage: f32,
-    /// Distance at which the attack hits, in world units.
-    pub range: f32,
-    /// Time between hits.
-    #[serde(with = "humantime_serde")]
-    pub interval: Duration,
-}
-
-/// An enemy or defender variant.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct AgentRecipe {
-    pub health: f32,
-    /// Walking speed, in world units per second.
-    pub speed: f32,
-    /// Vision radius, in world units. Also the area radius of a guard.
-    pub sight: f32,
-    pub targets: Targets,
-    pub movement: Roaming,
-    pub melee: Option<MeleeRecipe>,
-    pub visual: Visual,
-}
-
-impl AgentRecipe {
-    fn spawn(
-        &self,
-        commands: &mut Commands,
-        look: Option<&Look>,
-        category: impl Bundle,
-        category_tag: &str,
-        id: &str,
-        position: Vec2,
-    ) -> Entity {
-        let mut agent = commands.spawn((
-            Name::new(id.to_owned()),
-            category,
-            Tags::new([category_tag, id]),
-            Health::new(self.health),
-            Speed(self.speed),
-            self.targets.clone(),
-            Transform::from_translation(
-                position.on_ground() + Vec3::Y * self.visual.shape.height(),
-            ),
-            DespawnOnExit(GameState::InLevel),
-        ));
-
-        match self.movement {
-            Roaming::FollowPath => agent.insert((
-                FollowPath::default(),
-                Sight {
-                    radius: self.sight,
-                    anchor: None,
-                },
-            )),
-            Roaming::Guard => agent.insert((
-                Guard {
-                    home: position,
-                    radius: self.sight,
-                },
-                Sight {
-                    radius: self.sight,
-                    anchor: Some(position),
-                },
-            )),
-        };
-
-        if let Some(melee) = &self.melee {
-            agent.insert(Melee::new(melee.damage, melee.range, melee.interval));
-        }
-
-        if let Some(look) = look {
-            agent.insert((
-                Mesh3d(look.mesh.clone()),
-                MeshMaterial3d(look.material.clone()),
-            ));
-        }
-
-        agent.id()
-    }
-}
-
-/// What eating a harvested crop does: it multiplies mana regeneration for a while.
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct EatEffect {
-    pub regeneration_multiplier: f32,
-    #[serde(with = "humantime_serde")]
-    pub duration: Duration,
-}
-
-/// How a crop looks while growing and once ripe.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct CropVisual {
-    pub shape: Shape,
-    pub color: Rgb,
-    pub ripe_color: Rgb,
-}
-
-/// A crop variant.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct CropRecipe {
-    pub health: f32,
-    /// Time for a planted or harvested crop to ripen.
-    #[serde(with = "humantime_serde")]
-    pub growth_time: Duration,
-    /// Items gained per harvest.
-    #[serde(rename = "yield")]
-    pub harvest_yield: u32,
-    /// What eating one harvested item does, if it is edible.
-    pub eat: Option<EatEffect>,
-    pub visual: CropVisual,
-}
 
 /// Every content variant, by id.
 #[derive(Resource, Debug, Clone, Default, PartialEq)]
@@ -272,43 +98,19 @@ impl Recipes {
         position: Vec2,
     ) -> Option<Entity> {
         let recipe = self.crops.get(id)?;
-        let mut crop = commands.spawn((
-            Name::new(id.to_owned()),
-            Crop,
-            Tags::new([CROP_TAG, id]),
-            Health::new(recipe.health),
-            Growth::new(recipe.growth_time),
-            Yield {
-                item: id.to_owned(),
-                amount: recipe.harvest_yield,
-            },
-            Transform::from_translation(
-                position.on_ground() + Vec3::Y * recipe.visual.shape.height(),
-            ),
-            DespawnOnExit(GameState::InLevel),
-        ));
 
-        if let Some(look) = visuals.crops.get(id) {
-            crop.insert((
-                Mesh3d(look.mesh.clone()),
-                MeshMaterial3d(look.growing.clone()),
-                GrowthLook {
-                    growing: look.growing.clone(),
-                    ripe: look.ripe.clone(),
-                },
-            ));
-        }
-
-        Some(crop.id())
+        Some(recipe.spawn(commands, visuals.crops.get(id), id, position))
     }
 }
 
+/// The mesh and material shared by every agent of a recipe.
 #[derive(Debug)]
 struct Look {
     mesh: Handle<Mesh>,
     material: Handle<StandardMaterial>,
 }
 
+/// The mesh and materials shared by every crop of a recipe.
 #[derive(Debug)]
 struct CropLook {
     mesh: Handle<Mesh>,
@@ -403,9 +205,15 @@ impl Plugin for ContentPlugin {
 /// Recipes shared by tests of the plugins that spawn content.
 #[cfg(test)]
 pub mod testing {
+    use std::time::Duration;
+
     use bevy::ecs::system::RunSystemOnce;
 
     use super::*;
+    use crate::content::agent::{MeleeRecipe, Roaming};
+    use crate::content::effect::StatKind;
+    use crate::content::visual::{CropVisual, Rgb, Shape, Visual};
+    use crate::mechanics::targeting::Targets;
 
     /// A plain sphere.
     pub fn visual() -> Visual {
@@ -423,6 +231,7 @@ pub mod testing {
             sight,
             targets: Targets::Only(targets.iter().map(|tag| (*tag).to_owned()).collect()),
             movement: Roaming::FollowPath,
+            pursue: true,
             melee: Some(MeleeRecipe {
                 damage: 1.0,
                 range: 0.65,
@@ -440,6 +249,7 @@ pub mod testing {
             sight: radius,
             targets: Targets::Only(vec![ENEMY_TAG.to_owned()]),
             movement: Roaming::Guard,
+            pursue: true,
             melee: Some(MeleeRecipe {
                 damage: 1.0,
                 range: 0.7,
@@ -455,8 +265,9 @@ pub mod testing {
             health: 3.0,
             growth_time,
             harvest_yield: 1,
-            eat: Some(EatEffect {
-                regeneration_multiplier: 3.0,
+            eat: Some(Effect {
+                stat: StatKind::ManaRegeneration,
+                multiplier: 3.0,
                 duration: Duration::from_secs(5),
             }),
             visual: CropVisual {
@@ -508,6 +319,10 @@ pub mod testing {
 mod tests {
     use super::testing::{RecipeApp, enemy};
     use super::*;
+    use crate::mechanics::health::Health;
+    use crate::mechanics::movement::{FollowPath, MoveSpeed, Pursue};
+    use crate::mechanics::stat::Stat;
+    use crate::mechanics::targeting::{Sight, Tags};
     use crate::testing::TestApp;
 
     fn recipes() -> Recipes {
@@ -527,8 +342,8 @@ mod tests {
         let world = app.world();
         assert_eq!(world.get::<Tags>(enemy), Some(&Tags::new([ENEMY_TAG, "a"])));
         assert!(world.get::<Enemy>(enemy).is_some());
-        assert_eq!(world.get::<Intent>(enemy), Some(&Intent::Idle));
-        assert_eq!(world.get::<Speed>(enemy).unwrap().0, 2.0);
+        assert_eq!(world.get::<Stat<MoveSpeed>>(enemy).unwrap().value(), 2.0);
+        assert_eq!(world.get::<Pursue>(enemy), Some(&Pursue { distance: 0.65 }));
         assert_eq!(world.get::<Sight>(enemy).unwrap().radius, 3.0);
         assert!(world.get::<FollowPath>(enemy).is_some());
         assert!(world.get::<Mesh3d>(enemy).is_some());

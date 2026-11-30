@@ -77,8 +77,8 @@ impl Plugin for PhasePlugin {
     }
 }
 
-/// The shared mechanics plugins: the phases and lifetimes. Each other mechanic is added by the game
-/// plugin that uses it.
+/// The shared mechanics plugins: the phases and lifetimes. Each other mechanic is added once, by the
+/// game's plugin group.
 pub struct MechanicsPlugins;
 
 impl PluginGroup for MechanicsPlugins {

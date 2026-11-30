@@ -3,63 +3,81 @@
 //! Generic mechanics live in [`mechanics`]; the other modules are game plugins that compose them.
 //! [`GamePlugins`] adds every plugin of the game.
 
-mod combat;
 mod content;
-mod economy;
-mod farming;
+mod farmer;
 mod game;
-mod growth;
-mod guarding;
 mod hud;
+mod level;
 mod level_flow;
 mod map;
 pub mod mechanics;
-mod movement;
+mod rabbits;
 mod recruiting;
+mod spells;
 mod stage;
-mod targeting;
 #[cfg(test)]
 mod testing;
+mod visuals;
 mod waves;
 
 use bevy::app::PluginGroupBuilder;
 use bevy::prelude::*;
 
-use crate::combat::CombatPlugin;
 use crate::content::ContentPlugin;
-use crate::economy::EconomyPlugin;
-use crate::farming::FarmingPlugin;
+use crate::farmer::FarmerPlugin;
 use crate::game::GamePlugin;
-use crate::growth::GrowthPlugin;
-use crate::guarding::GuardingPlugin;
 use crate::hud::HudPlugin;
+use crate::level::LevelPlugin;
 use crate::level_flow::LevelFlowPlugin;
 use crate::map::MapPlugin;
-use crate::movement::MovementPlugin;
+use crate::mechanics::MechanicsPlugins;
+use crate::mechanics::flee::FleePlugin;
+use crate::mechanics::growth::GrowthPlugin;
+use crate::mechanics::guard::GuardPlugin;
+use crate::mechanics::harvest::HarvestPlugin;
+use crate::mechanics::health::HealthPlugin;
+use crate::mechanics::mana::ManaPlugin;
+use crate::mechanics::melee::MeleePlugin;
+use crate::mechanics::movement::MovementPlugin;
+use crate::mechanics::targeting::TargetingPlugin;
+use crate::mechanics::trade::TradePlugin;
+use crate::rabbits::RabbitsPlugin;
 use crate::recruiting::RecruitingPlugin;
+use crate::spells::SpellsPlugin;
 use crate::stage::StagePlugin;
-use crate::targeting::TargetingPlugin;
+use crate::visuals::VisualsPlugin;
 use crate::waves::WavesPlugin;
 
-/// Every plugin of the game, after Bevy's default plugins.
+/// Every plugin of the game, after Bevy's default plugins: the shared mechanics plugins, each
+/// mechanic the game uses (added once here, since adding a plugin twice panics) and the game
+/// plugins composing them.
 pub struct GamePlugins;
 
 impl PluginGroup for GamePlugins {
     fn build(self) -> PluginGroupBuilder {
         PluginGroupBuilder::start::<Self>()
-            .add(GamePlugin)
-            .add(StagePlugin)
-            .add(MapPlugin)
-            .add(ContentPlugin)
+            .add_group(MechanicsPlugins)
             .add(MovementPlugin)
             .add(TargetingPlugin)
-            .add(GuardingPlugin)
-            .add(CombatPlugin)
+            .add(GuardPlugin)
+            .add(HealthPlugin)
+            .add(MeleePlugin)
+            .add(FleePlugin)
             .add(GrowthPlugin)
-            .add(EconomyPlugin)
+            .add(HarvestPlugin)
+            .add(TradePlugin)
+            .add(ManaPlugin)
+            .add(GamePlugin)
+            .add(StagePlugin)
+            .add(LevelPlugin)
+            .add(MapPlugin)
+            .add(ContentPlugin)
             .add(WavesPlugin)
-            .add(FarmingPlugin)
+            .add(FarmerPlugin)
+            .add(RabbitsPlugin)
+            .add(SpellsPlugin)
             .add(RecruitingPlugin)
+            .add(VisualsPlugin)
             .add(HudPlugin)
             .add(LevelFlowPlugin)
     }

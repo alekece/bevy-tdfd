@@ -80,13 +80,13 @@ mod tests {
         let mut app = App::headless();
         app.add_plugins((MovementPlugin, FleePlugin))
             .insert_resource(Bounds::square(9.5));
-        let crop = app
+        let goal = app
             .world_mut()
             .spawn(Transform::from_xyz(0.0, 0.0, 1.0))
             .id();
         app.world_mut()
             .spawn((Tags::new(["enemy"]), Transform::from_xyz(0.0, 0.0, 2.0)));
-        let rabbit = app
+        let fleer = app
             .world_mut()
             .spawn((
                 Flee {
@@ -94,7 +94,7 @@ mod tests {
                     radius: 3.0,
                 },
                 Home(Vec2::new(0.0, 1.0)),
-                Target(crop),
+                Target(goal),
                 Pursue { distance: 0.0 },
                 Stat::<MoveSpeed>::new(4.0),
                 Transform::default(),
@@ -105,12 +105,12 @@ mod tests {
 
         let position = app
             .world()
-            .get::<Transform>(rabbit)
+            .get::<Transform>(fleer)
             .unwrap()
             .translation
             .xz();
         assert!(position.y < -0.5, "{position}");
-        assert!(app.world().get::<Target>(rabbit).is_none());
+        assert!(app.world().get::<Target>(fleer).is_none());
     }
 
     #[test]
@@ -120,7 +120,7 @@ mod tests {
             .insert_resource(Bounds::square(9.5));
         app.world_mut()
             .spawn((Tags::new(["enemy"]), Transform::from_xyz(0.0, 0.0, 7.0)));
-        let rabbit = app
+        let fleer = app
             .world_mut()
             .spawn((
                 Flee {
@@ -134,7 +134,7 @@ mod tests {
         app.update();
 
         assert_eq!(
-            app.world().get::<MoveTo>(rabbit),
+            app.world().get::<MoveTo>(fleer),
             Some(&MoveTo(Vec2::new(0.0, 9.5)))
         );
     }

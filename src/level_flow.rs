@@ -9,12 +9,12 @@ use std::time::Duration;
 use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
 
-use crate::combat::Health;
 use crate::game::{
     Difficulty, GameSet, GameState, LevelClock, LevelOutcome, LevelStatus, SelectedDifficulty,
     Timeline,
 };
 use crate::map::Crystal;
+use crate::mechanics::health::Health;
 use crate::waves::WaveScript;
 
 const MENU_BACKGROUND: Color = Color::srgb(0.13, 0.18, 0.2);
@@ -374,17 +374,17 @@ mod tests {
     use bevy::time::TimeUpdateStrategy;
 
     use super::*;
-    use crate::combat::{CombatPlugin, Health};
     use crate::content::ContentPlugin;
-    use crate::economy::{EconomyPlugin, Gold};
-    use crate::farming::{
-        FarmingConfig, FarmingPlugin, GrowthBoost, ManaConfig, RabbitConfig, SeedStock,
-    };
+    use crate::farmer::testing::{Farm, SEED};
+    use crate::farmer::{Farmer, FarmerPlugin, SeedConfig};
     use crate::game::{Difficulty, DifficultySettings, GameState, SelectedDifficulty, Timeline};
     use crate::map::Crystal;
     use crate::map::testing::layout;
+    use crate::mechanics::harvest::HarvestPlugin;
+    use crate::mechanics::health::{Damage, Health, HealthPlugin};
+    use crate::mechanics::inventory::Inventory;
+    use crate::mechanics::trade::Gold;
     use crate::stage::CursorGround;
-    use crate::targeting::Targets;
     use crate::testing::{STEP, TestApp};
     use crate::waves::Wave;
 
@@ -406,7 +406,7 @@ mod tests {
     fn flow_app() -> App {
         let mut app = App::level();
 
-        app.add_plugins((CombatPlugin, LevelFlowPlugin))
+        app.add_plugins((HealthPlugin, LevelFlowPlugin))
             .insert_resource(timeline())
             .insert_resource(waves());
         app.world_mut().spawn((
@@ -429,30 +429,12 @@ mod tests {
         let mut layout = layout();
         layout.plots = vec![Vec2::ZERO];
 
-        app.add_plugins((LevelFlowPlugin, FarmingPlugin, EconomyPlugin, ContentPlugin))
+        app.add_plugins((LevelFlowPlugin, HarvestPlugin, FarmerPlugin, ContentPlugin))
             .init_resource::<CursorGround>()
-            .insert_resource(FarmingConfig {
-                seed: "a".to_owned(),
-                action_time: Duration::from_secs(1),
-                farmer_speed: 2.0,
-                rabbits: RabbitConfig {
-                    count: 0,
-                    speed: 2.0,
-                    harvest_time: Duration::from_secs(1),
-                    flee_radius: 3.0,
-                    flee_from: Targets::Anyone,
-                },
-                mana: ManaConfig {
-                    max: 10.0,
-                    regeneration: 1.0,
-                },
-                growth_boost: GrowthBoost {
-                    mana_cost: 1.0,
-                    cast_time: Duration::from_secs(1),
-                    radius: 3.0,
-                    growth_multiplier: 2.0,
-                    duration: Duration::from_secs(5),
-                },
+            .insert_resource(Farm::new(0).farmer)
+            .insert_resource(SeedConfig {
+                item: SEED.to_owned(),
+                crop: "a".to_owned(),
             })
             .insert_resource(difficulties)
             .insert_resource(timeline())
@@ -476,8 +458,13 @@ mod tests {
             app.world().resource::<SelectedDifficulty>().0,
             Difficulty::Hard
         );
-        assert_eq!(app.world().resource::<SeedStock>().seeds(), 1);
-        assert_eq!(app.world().resource::<Gold>().amount(), 5);
+        let (inventory, gold) = app
+            .world_mut()
+            .query_filtered::<(&Inventory, &Gold), With<Farmer>>()
+            .single(app.world())
+            .unwrap();
+        assert_eq!(inventory.count(SEED), 1);
+        assert_eq!(gold.amount(), 5);
     }
 
     #[test]
@@ -495,7 +482,7 @@ mod tests {
             .query_filtered::<Entity, With<Crystal>>()
             .single(app.world())
             .unwrap();
-        app.world_mut().write_message(crate::combat::Damage {
+        app.world_mut().write_message(Damage {
             target: crystal,
             amount: 45.0,
         });

@@ -107,14 +107,14 @@ fn choose_harvests(
         let position = transform.translation.xz();
         let nearest = ripe
             .iter()
-            .filter(|(crop, _, targeted_by)| {
+            .filter(|(harvestable, _, targeted_by)| {
                 let taken = targeted_by.is_some_and(|targeted_by| {
                     targeted_by
                         .iter()
                         .any(|source| is_harvester.contains(source))
                 });
 
-                !taken && !claimed.contains(crop)
+                !taken && !claimed.contains(harvestable)
             })
             .min_by(|(_, a, _), (_, b, _)| {
                 let a = a.translation.xz().distance(position);
@@ -123,20 +123,20 @@ fn choose_harvests(
                 a.total_cmp(&b)
             });
 
-        if let Some((crop, _, _)) = nearest {
-            claimed.push(crop);
-            commands.entity(harvester).insert(Target(crop));
+        if let Some((harvestable, _, _)) = nearest {
+            claimed.push(harvestable);
+            commands.entity(harvester).insert(Target(harvestable));
         }
     }
 }
 
 fn drop_unripe_targets(
     unripe: On<Remove<Ripe>>,
-    crops: Query<&TargetedBy, With<Harvestable>>,
+    harvestables: Query<&TargetedBy, With<Harvestable>>,
     harvesters: Query<(), With<Harvester>>,
     mut commands: Commands,
 ) {
-    let Ok(targeted_by) = crops.get(unripe.entity) else {
+    let Ok(targeted_by) = harvestables.get(unripe.entity) else {
         return;
     };
 
@@ -162,8 +162,11 @@ fn sense_harvesting(
     for (entity, transform, harvester, target, harvesting) in &harvesters {
         let reaches = target
             .and_then(|target| ripe.get(target.0).ok())
-            .is_some_and(|crop| {
-                transform.translation.xz().distance(crop.translation.xz())
+            .is_some_and(|harvestable| {
+                transform
+                    .translation
+                    .xz()
+                    .distance(harvestable.translation.xz())
                     <= harvester.reach + REACH_TOLERANCE
             });
 
@@ -179,7 +182,7 @@ fn harvest(
     mut commands: Commands,
     mut finished: MessageReader<TimerFinished<HarvestWork>>,
     mut harvesters: Query<(&Target, &mut HarvestWork), With<Harvesting>>,
-    mut crops: Query<(&mut Growth, &Harvestable)>,
+    mut harvestables: Query<(&mut Growth, &Harvestable)>,
     mut harvested: MessageWriter<Harvested>,
 ) {
     for work in finished.read() {
@@ -187,14 +190,14 @@ fn harvest(
             continue;
         };
 
-        let crop = target.0;
+        let harvestable = target.0;
 
         timer.reset();
         commands
             .entity(work.entity)
             .remove::<(Target, Harvesting)>();
 
-        let Ok((mut growth, harvestable)) = crops.get_mut(crop) else {
+        let Ok((mut growth, yields)) = harvestables.get_mut(harvestable) else {
             continue;
         };
 
@@ -203,11 +206,11 @@ fn harvest(
         }
 
         growth.reset();
-        commands.entity(crop).try_remove::<Ripe>();
+        commands.entity(harvestable).try_remove::<Ripe>();
         harvested.write(Harvested {
             harvester: work.entity,
-            item: harvestable.item.clone(),
-            amount: harvestable.amount,
+            item: yields.item.clone(),
+            amount: yields.amount,
         });
     }
 }
@@ -234,7 +237,7 @@ mod tests {
         app
     }
 
-    fn crop(app: &mut App, growth_time: Duration, x: f32) -> Entity {
+    fn spawn_harvestable(app: &mut App, growth_time: Duration, x: f32) -> Entity {
         app.world_mut()
             .spawn((
                 Growth::new(growth_time),
@@ -268,7 +271,7 @@ mod tests {
     #[test]
     fn harvesters_do_not_share_a_target_even_when_choosing_in_the_same_pass() {
         let mut app = app();
-        let crop = crop(&mut app, STEP, 0.0);
+        let harvestable = spawn_harvestable(&mut app, STEP, 0.0);
         let first = harvester(&mut app, Duration::from_secs(5), 1.0);
         let second = harvester(&mut app, Duration::from_secs(5), -1.0);
         app.world_mut().entity_mut(first).insert(AutoHarvest);
@@ -278,17 +281,19 @@ mod tests {
 
         let targets = [target_of(&app, first), target_of(&app, second)];
         assert_eq!(targets.iter().flatten().count(), 1, "{targets:?}");
-        assert!(targets.contains(&Some(crop)));
+        assert!(targets.contains(&Some(harvestable)));
     }
 
     #[test]
     fn two_harvesters_finishing_on_the_same_tick_collect_once() {
         let mut app = app();
-        let crop = crop(&mut app, STEP, 0.0);
+        let harvestable = spawn_harvestable(&mut app, STEP, 0.0);
 
         for x in [0.5, -0.5] {
             let harvester = harvester(&mut app, Duration::from_secs(1), x);
-            app.world_mut().entity_mut(harvester).insert(Target(crop));
+            app.world_mut()
+                .entity_mut(harvester)
+                .insert(Target(harvestable));
         }
 
         app.advance_by(Duration::from_millis(1100));
@@ -299,9 +304,11 @@ mod tests {
     #[test]
     fn crop_ripening_this_tick_is_harvested_this_tick() {
         let mut app = app();
-        let crop = crop(&mut app, STEP, 0.0);
+        let harvestable = spawn_harvestable(&mut app, STEP, 0.0);
         let harvester = harvester(&mut app, STEP, 0.5);
-        app.world_mut().entity_mut(harvester).insert(Target(crop));
+        app.world_mut()
+            .entity_mut(harvester)
+            .insert(Target(harvestable));
 
         app.update();
 
@@ -311,15 +318,15 @@ mod tests {
     #[test]
     fn harvest_resets_growth_removes_ripe_and_the_target() {
         let mut app = app();
-        let crop = crop(&mut app, Duration::from_secs(10), 0.0);
+        let harvestable = spawn_harvestable(&mut app, Duration::from_secs(10), 0.0);
         let harvester = harvester(&mut app, Duration::from_secs(1), 0.5);
         app.world_mut()
-            .get_mut::<Growth>(crop)
+            .get_mut::<Growth>(harvestable)
             .unwrap()
             .advance(Duration::from_secs(10));
         app.world_mut()
             .entity_mut(harvester)
-            .insert((Target(crop), AutoHarvest));
+            .insert((Target(harvestable), AutoHarvest));
 
         app.advance_by(Duration::from_millis(1100));
 
@@ -327,24 +334,27 @@ mod tests {
             app.world().resource::<Collected>().0[0].harvester,
             harvester
         );
-        assert!(app.world().get::<Ripe>(crop).is_none());
-        assert!(app.world().get::<Growth>(crop).unwrap().progress() < 0.1);
+        assert!(app.world().get::<Ripe>(harvestable).is_none());
+        assert!(app.world().get::<Growth>(harvestable).unwrap().progress() < 0.1);
         assert_eq!(target_of(&app, harvester), None);
     }
 
     #[test]
     fn harvester_drops_a_crop_that_is_no_longer_ripe_but_keeps_other_targets() {
         let mut app = app();
-        let crop = crop(&mut app, STEP, 0.0);
+        let harvestable = spawn_harvestable(&mut app, STEP, 0.0);
         let enemy = app.world_mut().spawn(Transform::default()).id();
         let late = harvester(&mut app, Duration::from_secs(5), 3.0);
         let fighter = harvester(&mut app, Duration::from_secs(5), 3.0);
-        app.world_mut().entity_mut(late).insert(Target(crop));
+        app.world_mut().entity_mut(late).insert(Target(harvestable));
         app.world_mut().entity_mut(fighter).insert(Target(enemy));
         app.update();
 
-        app.world_mut().get_mut::<Growth>(crop).unwrap().reset();
-        app.world_mut().entity_mut(crop).remove::<Ripe>();
+        app.world_mut()
+            .get_mut::<Growth>(harvestable)
+            .unwrap()
+            .reset();
+        app.world_mut().entity_mut(harvestable).remove::<Ripe>();
 
         assert_eq!(target_of(&app, late), None);
         assert_eq!(target_of(&app, fighter), Some(enemy));

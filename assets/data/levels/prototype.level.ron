@@ -22,25 +22,30 @@
         farmer_start: (-1.0, -4.5),
         rabbit_home: (-7.0, 3.0),
     ),
-    farming: (
-        // The crop recipe the farmer plants.
-        seed: "tomato",
+    farmer: (
+        // Time the farmer spends planting or harvesting.
         action_time: "2s",
-        farmer_speed: 4.0,
-        rabbits: (
-            count: 2,
-            speed: 2.5,
-            harvest_time: "3s",
-            flee_radius: 3.0,
-            flee_from: Only(["enemy"]),
-        ),
+        speed: 4.0,
+        // Mana regeneration is per second.
         mana: (max: 10.0, regeneration: 0.25),
+    ),
+    // Planting consumes one `item` from the farmer's inventory and plants the `crop` recipe.
+    // Starting seeds come from the difficulty.
+    seed: (item: "tomato_seed", crop: "tomato"),
+    rabbits: (
+        count: 2,
+        speed: 2.5,
+        harvest_time: "3s",
+        flee_radius: 3.0,
+        flee_from: Only(["enemy"]),
+    ),
+    spells: (
+        // `G`: crops around the farmer grow faster for a while.
         growth_boost: (
             mana_cost: 4.0,
             cast_time: "1500ms",
             radius: 3.5,
-            growth_multiplier: 3.0,
-            duration: "15s",
+            effect: (stat: GrowthRate, multiplier: 3.0, duration: "15s"),
         ),
     ),
     // Gold per item. The peddler buys harvested crops and sells defenders; `K` offers the first one.
@@ -63,6 +68,8 @@
             sight: 3.0,
             targets: Only(["crop", "crystal"]),
             movement: FollowPath,
+            // Walks up to its target; `false` makes a stationary agent.
+            pursue: true,
             melee: Some((damage: 1.0, range: 0.65, interval: "1500ms")),
             visual: (shape: Sphere(radius: 0.35), color: (0.1, 0.48, 0.16)),
         ),
@@ -75,6 +82,7 @@
             sight: 3.0,
             targets: Only(["enemy"]),
             movement: Guard,
+            pursue: true,
             melee: Some((damage: 1.0, range: 0.7, interval: "1s")),
             visual: (shape: Capsule(radius: 0.3, length: 0.6), color: (0.86, 0.68, 0.28)),
         ),
@@ -84,8 +92,9 @@
             health: 3.0,
             growth_time: "25s",
             yield: 1,
-            // Eating one multiplies mana regeneration for a while.
-            eat: Some((regeneration_multiplier: 3.0, duration: "1m")),
+            // Eating one multiplies mana regeneration for a while. Effects can change GrowthRate,
+            // ManaRegeneration, MoveSpeed or MeleeDamage.
+            eat: Some((stat: ManaRegeneration, multiplier: 3.0, duration: "1m")),
             visual: (shape: Sphere(radius: 0.35), color: (0.3, 0.75, 0.25), ripe_color: (0.9, 0.15, 0.1)),
         ),
     },
