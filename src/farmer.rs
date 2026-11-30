@@ -11,7 +11,7 @@
 //!   [`Harvesting`], spells while casting.
 //! - Planting consumes one seed item and plants the seed's crop recipe, in [`Phase::React`].
 //! - Every [`Harvested`] item, by anyone, goes to the farmer's inventory in [`Phase::Resolve`].
-//! - `E` ([`Eat`]) applies the effect of the first edible item; `S` sells to the peddler.
+//! - `E` ([`Eat`]) applies the effect of the first edible item.
 
 use std::time::Duration;
 
@@ -22,7 +22,7 @@ use crate::beds::{PlantedArea, PlantingSites};
 use crate::content::{Crop, RecipeVisuals, Recipes};
 use crate::game::{DifficultySettings, GameSet, GameState, SelectedDifficulty};
 use crate::level::validate::{LevelError, LevelValue, Validate};
-use crate::map::{MapLayout, Peddler};
+use crate::map::MapLayout;
 use crate::mechanics::Phase;
 use crate::mechanics::growth::Ripe;
 use crate::mechanics::harvest::{Harvested, Harvester, Harvesting};
@@ -32,7 +32,7 @@ use crate::mechanics::movement::{GroundPosition, MoveSpeed, MoveTo, Pursue};
 use crate::mechanics::stat::Stat;
 use crate::mechanics::targeting::{Target, TargetedBy};
 use crate::mechanics::timer::{TimerFinished, TimerPlugin, WhenIdle};
-use crate::mechanics::trade::{Gold, Sell};
+use crate::mechanics::trade::Gold;
 use crate::stage::CursorGround;
 
 /// How close the farmer gets to a crop to harvest it, in world units.
@@ -172,7 +172,7 @@ impl Plugin for FarmerPlugin {
         .add_systems(OnEnter(GameState::InLevel), spawn_farmer)
         .add_systems(
             Update,
-            (order_farmer, request_eating, request_sale).in_set(GameSet::Input),
+            (order_farmer, request_eating).in_set(GameSet::Input),
         )
         .add_systems(
             FixedUpdate,
@@ -251,21 +251,6 @@ fn order_farmer(
 fn request_eating(mut commands: Commands, keys: Res<ButtonInput<KeyCode>>) {
     if keys.just_pressed(KeyCode::KeyE) {
         commands.trigger(Eat);
-    }
-}
-
-/// `S`: sell everything the peddler buys.
-fn request_sale(
-    mut commands: Commands,
-    keys: Res<ButtonInput<KeyCode>>,
-    farmer: Single<Entity, With<Farmer>>,
-    peddler: Single<Entity, With<Peddler>>,
-) {
-    if keys.just_pressed(KeyCode::KeyS) {
-        commands.trigger(Sell {
-            seller: *farmer,
-            trader: *peddler,
-        });
     }
 }
 
@@ -451,7 +436,6 @@ pub mod testing {
     use crate::mechanics::mana::ManaPlugin;
     use crate::mechanics::movement::MovementPlugin;
     use crate::mechanics::targeting::Targets;
-    use crate::mechanics::trade::TradePlugin;
     use crate::rabbits::{RabbitConfig, RabbitsPlugin};
     use crate::spells::{Spell, SpellsConfig, SpellsPlugin};
     use crate::testing::TestApp;
@@ -530,7 +514,6 @@ pub mod testing {
                 GrowthPlugin,
                 HarvestPlugin,
                 ManaPlugin,
-                TradePlugin,
                 FleePlugin,
                 FarmerPlugin,
                 RabbitsPlugin,
@@ -621,7 +604,6 @@ mod tests {
     use crate::mechanics::harvest::Harvestable;
     use crate::mechanics::stat::ModifierOf;
     use crate::mechanics::targeting::Tags;
-    use crate::mechanics::trade::Trade;
     use crate::testing::{STEP, TestApp};
 
     #[test]
@@ -977,34 +959,5 @@ mod tests {
         app.update();
 
         assert_eq!(app.held("a"), 2);
-    }
-
-    #[test]
-    fn selling_to_the_peddler_pays_the_farmer() {
-        let mut app = Farm::new(1).start();
-        let farmer = app.farmer();
-        let peddler = app
-            .world_mut()
-            .spawn((
-                Peddler,
-                Trade {
-                    buys: [("a".to_owned(), 5)].into(),
-                    sells: default(),
-                },
-            ))
-            .id();
-
-        app.world_mut()
-            .get_mut::<Inventory>(farmer)
-            .unwrap()
-            .add("a", 3);
-        app.world_mut().trigger(Sell {
-            seller: farmer,
-            trader: peddler,
-        });
-
-        assert_eq!(app.held("a"), 0);
-        assert_eq!(app.held(SEED), 1);
-        assert_eq!(app.world().get::<Gold>(farmer).unwrap().amount(), 15);
     }
 }

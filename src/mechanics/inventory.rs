@@ -41,6 +41,29 @@ impl Inventory {
         self.0.get(item).copied().unwrap_or_default()
     }
 
+    /// Removes every specified quantity or leaves the entire inventory unchanged.
+    pub fn take_exact(&mut self, cargo: &BTreeMap<String, u32>) -> bool {
+        if cargo.is_empty()
+            || cargo
+                .iter()
+                .any(|(item, &n)| n == 0 || n > self.count(item))
+        {
+            return false;
+        }
+
+        for (item, quantity) in cargo {
+            let remaining = self.count(item) - quantity;
+
+            if remaining == 0 {
+                self.0.remove(item);
+            } else {
+                self.0.insert(item.clone(), remaining);
+            }
+        }
+
+        true
+    }
+
     /// Every held item and its count, in item order.
     pub fn iter(&self) -> impl Iterator<Item = (&str, u32)> {
         self.0.iter().map(|(item, count)| (item.as_str(), *count))
@@ -55,6 +78,28 @@ impl Inventory {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn take_exact_removes_only_selected_goods() {
+        let mut inventory = Inventory::default();
+        inventory.add("a", 3);
+        inventory.add("b", 1);
+        inventory.add("c", 4);
+
+        assert!(inventory.take_exact(&BTreeMap::from([("a".into(), 2), ("b".into(), 1)])));
+        assert_eq!(inventory.iter().collect::<Vec<_>>(), [("a", 1), ("c", 4)]);
+    }
+
+    #[test]
+    fn take_exact_rejects_without_partial_removal() {
+        let mut inventory = Inventory::default();
+        inventory.add("a", 2);
+        inventory.add("b", 1);
+        let before = inventory.clone();
+
+        assert!(!inventory.take_exact(&BTreeMap::from([("a".into(), 2), ("b".into(), 2)])));
+        assert_eq!(inventory, before);
+    }
 
     #[test]
     fn taking_the_last_item_removes_it() {
