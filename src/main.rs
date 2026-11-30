@@ -1,8 +1,5 @@
-mod stage;
-
 use bevy::prelude::*;
-
-use crate::stage::StagePlugin;
+use bevy_tdfd::GamePlugins;
 
 fn main() -> AppExit {
     App::new()
@@ -14,7 +11,7 @@ fn main() -> AppExit {
                 }),
                 ..default()
             }),
-            StagePlugin,
+            GamePlugins,
         ))
         .run()
 }

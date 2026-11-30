@@ -60,13 +60,16 @@ These rules shape every other Bevy rule below. When a Rust rule seems to conflic
 - Content variants (defenders, enemies, crops, items) are typed RON recipes. A category marker (`Defender`, `Enemy`, `Crop`) brings its required components with `#[require(..)]`, using defaults that are not design decisions; shared tunable values come from a category section in RON. A recipe lists only what is unique: stats, targets, visual and optional capabilities such as `melee: Some(..)`. A variant that only combines existing behaviours needs no Rust. A new behaviour is written in Rust first, then attached from RON.
 - Unique characters and singletons (the farmer, the helper rabbits, the peddler, the crystal) are not variants: they may have their own marker and a plugin that queries it, reuse the same behaviour components, and keep their numbers in RON.
 - Relations between entities are data, not types: who an entity attacks is a component (`Targets::Anyone`, `Targets::Only([..])`) that systems read, so the game can change it at runtime (the Blue Moon).
-- Each agent makes one decision per tick: a small state component picks its intent (follow the path, go to a crop, attack the crystal); generic movement and combat systems carry it out, ordered decide → move → act → resolve with system sets.
+- State is components that come and go (`Target`, `MoveTo`, `Harvesting`, `Ripe`); store short-lived ones as `SparseSet`. A behaviour selects entities by the components it needs and never matches on another behaviour's state; priority between behaviours comes from the order of the `Phase` sets, not from an enum of intents.
+- A component timer ticks through `TimerPlugin<T>`; the plugin owning `T` reacts to `TimerFinished<T>`.
+- A temporary change to a number (a boost, a slow, a meal) is a modifier entity on a `Stat<S>`, not a copy of the number with its own timer.
+- Generic plugins live under `src/mechanics/`; game plugins live at the top of `src/`.
 - Spawning copies recipe values into components. Hot reload changes future spawns and restarted levels, never the state of live entities.
 - Content in an approved design under `docs/designs/` is not hypothetical: when a step touches a behaviour, shape it for the designed variants of that step's content (for example `Targets` with `Only` and `Anyone` even if only `Only` ships). Do not build behaviours the step does not touch.
 
 ### Plugins and boundaries
 
-- One plugin per gameplay responsibility (map, movement, combat, farming, waves, economy, ...), in its own module. A plugin owns its components, resources, messages and systems, and registers them all in its `build`.
+- One plugin per gameplay responsibility (map, movement, melee, farmer, waves, trade, ...), in its own module. A plugin owns its components, resources, messages and systems, and registers them all in its `build`.
 - Plugins talk through a small set of shared components (`Health`, ...), messages, observers, states and system sets; never by querying another plugin's private components. A concept two plugins need moves to a shared module.
 - Prefer independent, reusable plugins over interdependent ones. Each plugin exposes a clear public surface others can hook into (components, messages, events, system sets). Generic plugins are configured through their constructor or data instead of hard-coding the content they serve. Make configurable what actually varies between its real uses, including the designed variants of the current step's content.
 - When a plugin needs another one, it depends only on that plugin's public surface and says so in its `//!` overview.
