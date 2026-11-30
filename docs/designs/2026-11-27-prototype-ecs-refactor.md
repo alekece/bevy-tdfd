@@ -172,17 +172,20 @@ busy with something more urgent does not choose targets, by any behaviour.
 **growth**: `Growth` (progress), `Stat<GrowthRate>` (base 1), `Ripe` (added when grown, removed when harvested).
 `Progress`: progress advances by `delta × rate`.
 
-**harvest**: `Harvestable { item, amount }`, `Harvester`, `HarvestWork(Timer)`, `Harvesting` (SparseSet),
-`AutoHarvest`, the `Harvested { harvester, item, amount }` message.
+**harvest**: `Harvestable { item, amount }`, `Harvester { reach, duration }`, `Harvesting(Timer)`
+(SparseSet, one-shot), `AutoHarvest`, the `Harvested { harvester, item, amount }` message.
 
 - `Choose`: an `AutoHarvest` harvester without a target, and not `Distracted`, takes the nearest `Ripe` harvestable
   that no other harvester targets (`TargetedBy`, plus the targets chosen earlier in the same pass, since inserts are
   deferred). A harvester drops a target that is harvestable but no longer ripe; other targets (an enemy) are left
   alone.
-- `Sense`: `Harvesting` while the target is ripe and within reach.
-- `HarvestWork` advances `With<Harvesting>`, `WhenIdle::Reset`. `React`: if the crop's `Growth` is still ripe
-  (checked on the component, so two harvesters finishing in the same tick cannot both collect), reset it, remove
-  `Ripe` and `Target`, write `Harvested`.
+- `Sense`: add `Harvesting(Timer)` while the target is ripe and within reach; removing it on interruption
+  discards progress. Its timer duration comes from `Harvester`.
+- `React`: on `TimerFinished<Harvesting>`, if the crop's `Growth` is still ripe (checked on the component, so
+  two harvesters finishing in the same tick cannot both collect), reset it, remove `Ripe` and `Target`, remove
+  `Harvesting`, and write `Harvested`.
+- Both automatic and manual selection ignore a ripe crop already targeted by any `Harvester`, so one crop has
+  one worker at a time.
 
 **inventory**: `Inventory` component (item id → count, ordered), on whoever holds items.
 

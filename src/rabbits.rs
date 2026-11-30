@@ -14,7 +14,7 @@ use crate::game::GameState;
 use crate::level::validate::{LevelError, LevelValue, Validate};
 use crate::map::MapLayout;
 use crate::mechanics::flee::Flee;
-use crate::mechanics::harvest::{AutoHarvest, HarvestWork, Harvester};
+use crate::mechanics::harvest::{AutoHarvest, Harvester};
 use crate::mechanics::movement::{GroundPosition, Home, MoveSpeed, Pursue};
 use crate::mechanics::stat::Stat;
 use crate::mechanics::targeting::Targets;
@@ -99,8 +99,10 @@ fn spawn_rabbits(
             FarmerRabbit,
             Home(home),
             Stat::<MoveSpeed>::new(config.speed),
-            Harvester { reach: REACH },
-            HarvestWork::new(config.harvest_time),
+            Harvester {
+                reach: REACH,
+                duration: config.harvest_time,
+            },
             AutoHarvest,
             Pursue { distance: REACH },
             Flee {

@@ -24,12 +24,12 @@ use crate::level::validate::{LevelError, LevelValue, Validate};
 use crate::map::{MapLayout, Peddler, PlantPlot};
 use crate::mechanics::Phase;
 use crate::mechanics::growth::Ripe;
-use crate::mechanics::harvest::{HarvestWork, Harvested, Harvester, Harvesting};
+use crate::mechanics::harvest::{Harvested, Harvester, Harvesting};
 use crate::mechanics::inventory::Inventory;
 use crate::mechanics::mana::{Mana, ManaRegeneration};
 use crate::mechanics::movement::{GroundPosition, MoveSpeed, MoveTo, Pursue};
 use crate::mechanics::stat::Stat;
-use crate::mechanics::targeting::Target;
+use crate::mechanics::targeting::{Target, TargetedBy};
 use crate::mechanics::timer::{TimerFinished, TimerPlugin, WhenIdle};
 use crate::mechanics::trade::{Gold, Sell};
 use crate::stage::CursorGround;
@@ -210,8 +210,10 @@ fn spawn_farmer(
         Stat::<ManaRegeneration>::new(config.mana.regeneration),
         inventory,
         Gold::new(starting.gold),
-        Harvester { reach: REACH },
-        HarvestWork::new(config.action_time),
+        Harvester {
+            reach: REACH,
+            duration: config.action_time,
+        },
         Pursue { distance: REACH },
         Mesh3d(assets.mesh.clone()),
         MeshMaterial3d(assets.material.clone()),
@@ -274,7 +276,8 @@ fn order_at(
     seed: Res<SeedConfig>,
     farmer: Single<(Entity, &Inventory, Has<Busy>), With<Farmer>>,
     plots: Query<&Transform, With<PlantPlot>>,
-    crops: Query<(Entity, &Transform, Has<Ripe>), With<Crop>>,
+    crops: Query<(Entity, &Transform, Has<Ripe>, Option<&TargetedBy>), With<Crop>>,
+    harvesters: Query<(), With<Harvester>>,
 ) {
     let (farmer, inventory, busy) = *farmer;
 
@@ -301,13 +304,23 @@ fn order_at(
 
     let crop = crops
         .iter()
-        .find(|(_, crop, _)| crop.translation.xz().distance(plot) < PLOT_RADIUS);
+        .find(|(_, crop, _, _)| crop.translation.xz().distance(plot) < PLOT_RADIUS);
 
     match crop {
-        Some((crop, _, true)) => {
-            farmer.insert(Target(crop));
+        Some((crop, _, true, targeted_by)) => {
+            let claimed = targeted_by.is_some_and(|targeted_by| {
+                targeted_by
+                    .iter()
+                    .any(|harvester| harvesters.contains(harvester))
+            });
+
+            if claimed {
+                info!("That crop is already being harvested");
+            } else {
+                farmer.insert(Target(crop));
+            }
         }
-        Some(_) => {
+        Some((_, _, false, _)) => {
             farmer.insert(MoveTo(plot));
         }
         None if inventory.count(&seed.item) > 0 => {
@@ -681,6 +694,40 @@ mod tests {
     }
 
     #[test]
+    fn farmer_does_not_target_a_crop_another_harvester_claimed() {
+        let mut app = Farm::new(1).start();
+
+        app.advance_by(2 * SECOND);
+
+        let crop = app.crops()[0];
+        app.world_mut()
+            .get_mut::<Growth>(crop)
+            .unwrap()
+            .advance(Duration::from_secs(10));
+
+        let other_harvester = app
+            .world_mut()
+            .spawn((
+                Harvester {
+                    reach: REACH,
+                    duration: SECOND,
+                },
+                Target(crop),
+                Transform::from_translation(PLOT_A.on_ground()),
+            ))
+            .id();
+
+        app.order_at(PLOT_A);
+
+        let farmer = app.farmer();
+        assert!(app.world().get::<Target>(farmer).is_none());
+        assert_eq!(
+            app.world().get::<Target>(other_harvester),
+            Some(&Target(crop))
+        );
+    }
+
+    #[test]
     fn crop_ripening_this_tick_is_harvested_this_tick() {
         let mut app = Farm::new(0).start();
         let crop = app
@@ -696,9 +743,11 @@ mod tests {
             ))
             .id();
         let farmer = app.farmer();
+        app.world_mut().entity_mut(farmer).insert(Target(crop));
         app.world_mut()
-            .entity_mut(farmer)
-            .insert((Target(crop), HarvestWork::new(STEP)));
+            .get_mut::<Harvester>(farmer)
+            .unwrap()
+            .duration = STEP;
 
         app.update();
 

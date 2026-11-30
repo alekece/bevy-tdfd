@@ -1,13 +1,13 @@
 //! Harvesting: picking ripe entities for the items they give.
 //!
-//! Owns [`Harvestable`], [`Harvester`], [`HarvestWork`], [`Harvesting`], [`AutoHarvest`] and the
+//! Owns [`Harvestable`], [`Harvester`], [`Harvesting`], [`AutoHarvest`] and the
 //! [`Harvested`] message. Depends on growth's [`Growth`] and [`Ripe`] and on targeting's [`Target`].
 //!
 //! - [`Phase::Choose`]: an [`AutoHarvest`] harvester without a target, and not targeting's
 //!   [`Distracted`], takes the nearest ripe harvestable no other harvester targets. When a
 //!   harvestable stops being ripe, harvesters targeting it drop it; other targets are left alone.
-//! - [`Phase::Sense`]: [`Harvesting`] while the target is ripe and within reach.
-//! - [`HarvestWork`] advances while harvesting and restarts otherwise.
+//! - [`Phase::Sense`]: [`Harvesting`] with a one-shot timer while the target is ripe and within reach.
+//! - The timer exists only while harvesting; interruption removes it and discards its progress.
 //! - [`Phase::React`]: when the work finishes and the target is still ripe, its growth restarts,
 //!   [`Ripe`] is removed and [`Harvested`] is written. Checking the growth itself means two harvesters
 //!   finishing on the same tick collect once.
@@ -19,7 +19,7 @@ use bevy::prelude::*;
 use crate::mechanics::Phase;
 use crate::mechanics::growth::{Growth, Ripe};
 use crate::mechanics::targeting::{Distracted, Target, TargetedBy};
-use crate::mechanics::timer::{TimerFinished, TimerPlugin, WhenIdle};
+use crate::mechanics::timer::{TimerFinished, TimerPlugin};
 
 /// Slack on harvest reach for float error once a harvester stopped at its reach, in world units.
 const REACH_TOLERANCE: f32 = 0.01;
@@ -38,23 +38,21 @@ pub struct Harvestable {
 pub struct Harvester {
     /// How close the harvester must be to its target, in world units.
     pub reach: f32,
+    /// Time spent harvesting once in reach.
+    pub duration: Duration,
 }
 
-/// Time a harvest takes; restarts when the harvester stops harvesting.
+/// The harvester is at its ripe target and working.
 #[derive(Component, Debug, Clone, Deref, DerefMut)]
-pub struct HarvestWork(pub Timer);
+#[component(storage = "SparseSet")]
+pub struct Harvesting(pub Timer);
 
-impl HarvestWork {
-    /// A harvest taking `duration`.
+impl Harvesting {
+    /// Starts a one-shot harvest timer.
     pub fn new(duration: Duration) -> Self {
         Self(Timer::new(duration, TimerMode::Once))
     }
 }
-
-/// The harvester is at its ripe target and working.
-#[derive(Component, Debug)]
-#[component(storage = "SparseSet")]
-pub struct Harvesting;
 
 /// The harvester picks ripe targets on its own.
 #[derive(Component, Debug, Default)]
@@ -76,21 +74,17 @@ pub struct HarvestPlugin;
 
 impl Plugin for HarvestPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(
-            TimerPlugin::<HarvestWork>::default()
-                .active_when::<With<Harvesting>>()
-                .when_idle(WhenIdle::Reset),
-        )
-        .add_message::<Harvested>()
-        .add_observer(drop_unripe_targets)
-        .add_systems(
-            FixedUpdate,
-            (
-                choose_harvests.in_set(Phase::Choose),
-                sense_harvesting.in_set(Phase::Sense),
-                harvest.in_set(Phase::React),
-            ),
-        );
+        app.add_plugins(TimerPlugin::<Harvesting>::default())
+            .add_message::<Harvested>()
+            .add_observer(drop_unripe_targets)
+            .add_systems(
+                FixedUpdate,
+                (
+                    choose_harvests.in_set(Phase::Choose),
+                    sense_harvesting.in_set(Phase::Sense),
+                    harvest.in_set(Phase::React),
+                ),
+            );
     }
 }
 
@@ -179,7 +173,9 @@ fn sense_harvesting(
             });
 
         if reaches && !harvesting {
-            commands.entity(entity).insert(Harvesting);
+            commands
+                .entity(entity)
+                .insert(Harvesting::new(harvester.duration));
         } else if !reaches && harvesting {
             commands.entity(entity).remove::<Harvesting>();
         }
@@ -188,19 +184,18 @@ fn sense_harvesting(
 
 fn harvest(
     mut commands: Commands,
-    mut finished: MessageReader<TimerFinished<HarvestWork>>,
-    mut harvesters: Query<(&Target, &mut HarvestWork), With<Harvesting>>,
+    mut finished: MessageReader<TimerFinished<Harvesting>>,
+    harvesters: Query<&Target, With<Harvesting>>,
     mut harvestables: Query<(&mut Growth, &Harvestable)>,
     mut harvested: MessageWriter<Harvested>,
 ) {
     for work in finished.read() {
-        let Ok((target, mut timer)) = harvesters.get_mut(work.entity) else {
+        let Ok(target) = harvesters.get(work.entity) else {
             continue;
         };
 
         let harvestable = target.0;
 
-        timer.reset();
         commands
             .entity(work.entity)
             .remove::<(Target, Harvesting)>();
@@ -261,8 +256,10 @@ mod tests {
     fn harvester(app: &mut App, work: Duration, x: f32) -> Entity {
         app.world_mut()
             .spawn((
-                Harvester { reach: 0.6 },
-                HarvestWork::new(work),
+                Harvester {
+                    reach: 0.6,
+                    duration: work,
+                },
                 Transform::from_xyz(x, 0.0, 0.0),
             ))
             .id()
@@ -338,6 +335,42 @@ mod tests {
         app.update();
 
         assert_eq!(collected(&app), 1);
+    }
+
+    #[test]
+    fn harvest_timer_exists_only_while_in_reach() {
+        let mut app = app();
+        let harvestable = spawn_harvestable(&mut app, Duration::from_secs(10), 0.0);
+        app.world_mut()
+            .get_mut::<Growth>(harvestable)
+            .unwrap()
+            .advance(Duration::from_secs(10));
+        let harvester = app
+            .world_mut()
+            .spawn((
+                Harvester {
+                    reach: 0.6,
+                    duration: Duration::from_secs(2),
+                },
+                Target(harvestable),
+                Transform::from_xyz(3.0, 0.0, 0.0),
+            ))
+            .id();
+
+        app.advance_by(Duration::from_millis(500));
+
+        assert!(app.world().get::<Harvesting>(harvester).is_none());
+
+        app.world_mut()
+            .get_mut::<Transform>(harvester)
+            .unwrap()
+            .translation
+            .x = 0.5;
+        app.advance_by(Duration::from_millis(500));
+
+        let harvesting = app.world().get::<Harvesting>(harvester).unwrap();
+        assert!(harvesting.elapsed() > Duration::ZERO);
+        assert_eq!(collected(&app), 0);
     }
 
     #[test]
