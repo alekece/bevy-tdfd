@@ -1,186 +1,318 @@
-# Prototype refactor: behaviour components and RON recipes
+# Prototype refactor: ECS composition
 
-Status: approved for implementation (autopilot); review the decisions marked "my call" in the PR.
+Status: approved for implementation (autopilot, 2026-11-30); the decisions marked "my call" are listed in the PR.
 Issue: [#16](https://github.com/alekece/bevy-tdfd/issues/16). Builds on the first playable prototype (#11).
 
 ## Why
 
-The prototype works but is shaped around its content. `Ant` and `KnightBunny` each own their whole
-logic, the economy has `tomato_price` and `knight_bunny_cost`, and defenders query `With<Ant>`. A second
-enemy or defender would mean copying a plugin. The [ECS design rules](../../AGENTS.md#ecs-design) ask for
-the opposite: an entity is its behaviour components, generic plugins never name content, and variants are
-RON recipes.
+The first refactor moved content into RON recipes and behaviour components, but a review of it showed that it
+still does not use ECS the way it is meant to be used:
+
+- **State lives in enums, not in components.** `Intent`, `FarmerOrder` and `RabbitTask` each hold a whole state
+  machine. Adding a behaviour means editing the enum and every `match` on it.
+- **Plugins are coupled through each other's components.** Targeting reads `Melee` and writes `Intent::Approach`,
+  so choosing a target also means walking to it: a stationary attacker or a ranged one cannot exist.
+- **Plugins own several responsibilities.** `combat` owns health and melee; `economy` owns gold, the inventory and
+  trade; `farming` owns the farmer, the rabbits, harvesting, fleeing, mana, eating and Growth Boost; `content`
+  owns recipe types, spawning, visuals and storage; `map` validates every other plugin's data.
+- **Every timer is ticked by hand**, with its own rule for when it advances (`Melee`, rabbit work, farmer work,
+  boosts, bonuses).
+- **Modifiers are one-offs.** `Boosted` and `RegenerationBonus` are two copies of "multiply a value for a while".
+- **Simulation and presentation are mixed.** The guard plugin spawns rendered rings; growth swaps materials.
+- **`main.rs` lists modules and plugins** instead of only starting the app.
 
 ## Goals
 
-- Same gameplay as the prototype: farmer, two rabbits, tomato, Growth Boost, eating, selling, green ants,
-  Knight Bunny, waves, timeline, win and loss.
-- Generic plugins (movement, combat, targeting, guarding, growth, trade) name no content.
-- A variant that combines existing behaviours (a "big bunny", a "red ant", a "carrot") is RON only.
-- Who attacks whom is data (`Targets`), never self.
-- Explicit simulation order each tick; gameplay stops the tick the level ends.
-- Hot reload changes future spawns and restarted levels only.
-- Bad data fails at load with an error naming the field.
+- Same gameplay as today: farmer, two rabbits, tomato, Growth Boost, eating, selling, green ants, Knight Bunny,
+  waves, timeline, win and loss, hot reload rules, validation errors.
+- **State is components that come and go.** An entity has a target when it has `Target`, harvests when it has
+  `Harvesting`, is boosted when a modifier points at it. Short-lived states use `SparseSet` storage.
+- **One mechanic, one module, one plugin.** A mechanic owns one behaviour and never names game content.
+- **Adding is not editing.** A new enemy, defender or crop is RON only. A new behaviour (ranged attack, slow, heal)
+  is a new mechanic plus one optional recipe field; no existing mechanic changes.
+- **Timers are a mechanic**: a plugin per timer type ticks it by its own rule and announces when it finishes.
+- **Stats and modifiers are a mechanic**: growth rate, mana regeneration, walking speed and melee damage are stats;
+  boosts and eating effects are timed modifiers.
 
 ## Non-goals
 
-- No new content or mechanics: no Blue Moon, Biter ants, locusts, wolves, cooking or peddler trips.
-- No change to visuals beyond what recipes need (colour and simple shape).
-- No separate content file per category yet; recipes live in the level file (my call: one asset to load
-  and hot reload; split when a second level exists).
+- No new content or mechanics: no ranged attacks, Blue Moon, locusts, cooking or peddler trips.
+- No change to visuals or controls.
+- No per-entity paths: the level still has one path (my call, see Shortcuts).
 
 ## Anti-goals
 
-- A behaviour plugin that names `Ant`, `KnightBunny` or `tomato`.
-- A "god" recipe system or reflection-driven component lists: recipes are typed serde structs.
-- Abstractions for content no step uses (no ability system, no generic effect engine).
+- A mechanic that names `Ant`, `KnightBunny`, `tomato` or reads another mechanic's private data.
+- One "state" enum per agent that every behaviour has to `match`.
+- A generic effect or ability engine with no second use.
 
 ## Approaches considered
 
-1. **Typed serde recipes (chosen).** Each category has a recipe struct with required stats and optional
-   capabilities (`melee: Some(..)`); spawning maps a recipe to components. Typed, validated, easy to read.
-   Costs a Rust change when a new capability appears, which is the intended split.
-2. **Reflection-based RON (`DynamicScene`-like component lists).** Any component from RON with no Rust,
-   but weak validation, verbose files, and no `.bsn` loader in Bevy 0.20. Rejected.
-3. **Keep content plugins, add traits for variants.** Smallest diff, but stays object-oriented. Rejected.
+1. **Components as state, mechanics per behaviour, phases for order (chosen).** Each behaviour is a small set of
+   components plus systems that select entities with `With`/`Without`. Systems never `match` on another plugin's
+   state. Cost: entities move between archetypes when states change; `SparseSet` storage makes that cheap.
+2. **Keep one intent enum per agent, split the plugins only.** Smallest change, but every new behaviour edits the
+   enum. Rejected by the user.
+3. **`Target(Option<Entity>)` and other always-present components.** No archetype moves, but no `With`/`Without`
+   filtering and no `Add`/`Remove` reactions. Rejected.
 
 ## Architecture
 
-### Schedule (`game.rs`)
+### Layout
 
-`FixedUpdate` sets, chained: `Clock → Spawn → Decide → Move → Act → Resolve → Outcome`.
-`Update` sets: `Input → Presentation`. All run only in `AppState::InLevel` **and** while
-`LevelStatus::Running`; `LevelStatus` is a resource in `game.rs` set by level flow the tick the level ends,
-so catch-up ticks in the same frame do nothing (my call over a sub-state, which only switches next frame).
+```text
+src/main.rs            window and `GamePlugins`, nothing else
+src/lib.rs             module list and the `GamePlugins` plugin group
+src/mechanics.rs       `Phase` sets and `MechanicsPlugins`; generic mechanics live in src/mechanics/
+src/game.rs            `GameState`, `LevelStatus`, `LevelClock`, `GameSet`, difficulty, timeline; gates phases
+src/level.rs           the level asset: load, validate, copy sections, hot reload (src/level/validate.rs)
+src/map.rs             path, plots, spawner, crystal, peddler
+src/content.rs         recipes and spawning (src/content/{agent,crop,visual,effect}.rs)
+src/waves.rs, src/farmer.rs, src/rabbits.rs, src/spells.rs, src/recruiting.rs   game plugins
+src/visuals.rs         presentation of simulation state: crop growth look, guard area rings
+src/hud.rs, src/level_flow.rs, src/stage.rs
+src/testing.rs         headless test app (`cfg(test)`)
+```
 
-Ordering inside a set is explicit (`.chain()`) wherever one system reads what another writes:
-growth runs before harvesting, so a crop that ripens this tick can be harvested this tick.
+`AppState` becomes `GameState` (user's request). `GroundPosition` moves to `mechanics::movement`.
 
-### Generic plugins
+### Schedule
 
-| Plugin | Owns | Set |
-|---|---|---|
-| `movement` | `Speed` (world units/s), `Intent` (`Idle`, `MoveTo(Vec2)`, `Approach { target, within }`), `FollowPath` (walks the level path), `move_agents` | Decide (`follow_path`), Move |
-| `targeting` | `Tags` (strings), `Targets` (`Anyone`, `Only([tags])`), `Sight { radius, anchor }`, `acquire_targets` | Decide |
-| `guarding` | `Guard { home, radius }`: return home when idle, stay inside the area, area ring tied to the guard's life, `Guard::overlaps` for placement | Decide, Move |
-| `combat` | `Health`, `Damage` message, `Melee { damage, range, timer }`, `strike`, `apply_damage` (despawn at zero) | Act, Resolve |
-| `growth` | `Growth` (timer, ripe, harvest resets), `Boosted`, `Yield { item, amount }`, grow and ripe visuals | Act, Presentation |
-| `economy` | `Gold`, `Inventory` (item → count, ordered), `Trade { buys, sells }` (item → gold), `SellAll` | Input/observer |
+Mechanics own a generic pipeline, `mechanics::Phase`, chained in `FixedUpdate` by `PhasePlugin`:
 
-Rules:
+| Phase | What happens |
+|---|---|
+| `Spawn` | new entities enter (waves) |
+| `Choose` | agents pick a target (targeting, auto-harvest) |
+| `Steer` | fallback destinations for agents with nothing better to do (path, home) |
+| `Override` | behaviours that overrule the others (flee) |
+| `Move` | agents move |
+| `Constrain` | positions are corrected after moving (guard leash) |
+| `Progress` | continuous processes advance (growth, mana regeneration) |
+| `Sense` | states derived from the new world (`InReach`, `Harvesting`, arrived at work) |
+| `Tick` | timers advance and announce when they finish |
+| `React` | reactions to finished timers (strike, harvest, plant, cast, expire) |
+| `Resolve` | consequences (damage, deaths) |
 
-- **Targeting.** Each tick an agent with `Targets` and `Sight` keeps its current `Approach` target while
-  it still exists, still matches and is still in sight; otherwise it picks a new one, or goes `Idle`.
-  The order of `Only([..])` is a priority: the agent picks the nearest match of the first tag that has one
-  in sight, so ants choose a crop over the crystal. Sight is measured from `anchor` when set (a guard's home), else from the agent. An entity never
-  targets itself. `Targets::Anyone` matches any tagged entity. My call: Knight Bunnies now keep a target
-  until it leaves their area instead of switching to a nearer ant each tick; the difference is hard to see.
-- **Fallback movement.** After targeting, an `Idle` path follower moves to its next waypoint, and an `Idle`
-  guard moves home. Ants therefore eat a crop until it is gone, resume the path, and attack the crystal when
-  it comes into sight at the end of the path.
-- **Melee.** An agent with `Melee` and an `Approach` target within `range` ticks its attack timer and
-  sends `Damage` when it fires. The timer only advances while in reach.
-- **Placement** checks that the new guard area does not overlap another (`Guard::overlaps`) and that the
-  point is on the field. Plants may sit inside an area.
+Priority between behaviours is the phase order, not knowledge of each other: a steering fallback only acts on
+entities without `MoveTo`, an override runs later and wins, and pursuit wins over `MoveTo` inside `Move`.
+`Progress` runs before `Sense`, so a crop that ripens this tick can be harvested this tick.
 
-My call: the old "crop must be near the path" filter is dropped; ant sight from its own position gives the
-same result on the prototype map. The crystal is now picked whenever it is in sight rather than only after
-the last waypoint; on the prototype map it is only in sight near the end of the path.
+`game.rs` adds its own `GameSet::Clock` before `Spawn` and `GameSet::Outcome` after `Resolve`, and gates every
+phase with `in_state(GameState::InLevel)` and `LevelStatus::Running`. Mechanics never order themselves against
+other plugins: they pick a phase. Inside a phase, a mechanic orders its own systems with `.chain()`. Bevy inserts
+the sync points between ordered systems, so components added in one phase are visible in the next.
 
-### Content (`content.rs`)
+### Mechanics (generic, `src/mechanics/`)
 
-Category markers bring their defaults with `#[require]`: `Enemy` and `Defender` require `Intent`;
-`Crop` requires nothing extra yet. `Recipes` holds three maps keyed by id: `enemies`, `defenders`, `crops`.
-Spawning copies recipe values into components and adds `Tags([category, id])` (`"enemy"`, `"green_ant"`).
-Meshes and materials are built once per recipe into a `RecipeVisuals` resource and rebuilt on reload.
+Each mechanic registers what it owns, including the `TimerPlugin` and `StatPlugin` of the timer and stat types
+it owns: a type has exactly one owner, so nothing is registered twice. Shared plugins (`PhasePlugin`,
+`LifetimePlugin`) come from `MechanicsPlugins`. Adding a mechanic never edits another one.
+
+**timer**: `TimerPlugin<T, F = ()>` for any `T: Component + DerefMut<Target = Timer>`.
+
+```rust
+TimerPlugin::<MeleeCooldown>::default()
+    .active_when::<With<InReach>>()   // per-entity query filter; default: always active
+    .when_idle(WhenIdle::Pause)       // Pause | Reset | Continue
+```
+
+- Ticks in `Phase::Tick`. An entity matching `F` advances; any other one applies `WhenIdle`.
+- Writes a `TimerFinished<T> { entity }` message each time a timer finishes (`times_finished_this_tick` for
+  repeating timers). Whether it repeats is the `Timer`'s own `TimerMode`. At 64 ticks per second and intervals of
+  half a second or more this is at most once per tick, as today.
+- Also owns `Lifetime(Timer)`: an entity despawns when its lifetime finishes (`LifetimePlugin`).
+
+**stat**: `Stat<S> { base, value }` where `S` is a marker type owned by the mechanic that reads it
+(`MoveSpeed`, `MeleeDamage`, `GrowthRate`, `ManaRegeneration`).
+
+- A modifier is an entity: `ModifierOf(target)` (relationship, `linked_spawn` on `Modifiers` so modifiers die
+  with their target), `Multiplier<S>(f32)`, `ModifierKey(String)` and usually a `Lifetime`.
+- `StatPlugin<S>` recomputes `value = base × product of multipliers` in observers on `Add`/`Remove` of
+  `Multiplier<S>`: modifiers change rarely, so no system polls them. `Remove` observers run before the component
+  is gone, so that recomputation excludes the departing modifier explicitly.
+- A new modifier with the same key on the same target replaces the old one (refresh, no stacking), which is the
+  prototype's behaviour for re-casting and re-eating.
+
+**movement**: `Stat<MoveSpeed>`, `MoveTo(Vec2)` (SparseSet, removed on arrival), `Pursue { distance }`,
+`Home(Vec2)`, `FollowPath { next }` with the `PathWaypoints` resource, `Bounds` resource, `GroundPosition`.
+
+- `Move`: an entity with `Target` and `Pursue` walks to its target and stops `distance` away; otherwise an entity
+  with `MoveTo` walks to the point. Pursuit wins, so a fallback destination never hides a target.
+- `Steer`: a path follower without `MoveTo` gets its next waypoint; an entity with `Home` and no `MoveTo` that is
+  away from home gets `MoveTo(home)`. Neither needs to know about targets.
+
+**targeting**: `Tags`, `Targets::{Anyone, Only([..])}` (order is priority), `Sight { radius }`,
+`SightAnchor(Vec2)` (sight measured from a fixed point, such as a guarded home), and
+`Target(Entity)`: a SparseSet relationship whose target holds `TargetedBy`.
+
+- `Choose`: an agent with `Targets` and `Sight` keeps a valid target, otherwise takes the nearest of the highest
+  priority, otherwise loses `Target`. Never itself.
+- Despawning a targeted entity removes `Target` from everyone pointing at it (Bevy relationship hooks), so no
+  system checks for dead targets.
+- Choosing a target does nothing else: walking to it is `Pursue`, hitting it is `Melee`.
+
+**guard**: `Guard { radius }` requires `Home`. `Constrain`: held inside the area around home after movement.
+`Guard::overlaps` for placement. No rendering.
+
+**health**: `Health`, the `Damage` message, damage and despawn in `Resolve`.
+
+**melee**: `Melee { range }`, `Stat<MeleeDamage>`, `MeleeCooldown(Timer)` (repeating), `InReach` (SparseSet).
+
+- `Sense`: `InReach` while the target is within `range`.
+- Registers `TimerPlugin::<MeleeCooldown>` active `With<InReach>`, `WhenIdle::Pause`: the prototype's rule that the
+  attack timer only advances in reach.
+- `React`: on `TimerFinished<MeleeCooldown>`, an attacker still in reach sends `Damage`.
+
+**flee**: `Flee { from: Targets, radius }`. `Override`: the nearest matching entity closer than
+`radius` makes the agent drop its `Target` and take `MoveTo` away from it, clamped to `Bounds`.
+
+**growth**: `Growth` (progress), `Stat<GrowthRate>` (base 1), `Ripe` (added when grown, removed when harvested).
+`Progress`: progress advances by `delta × rate`.
+
+**harvest**: `Harvestable { item, amount }`, `Harvester`, `HarvestWork(Timer)`, `Harvesting` (SparseSet),
+`AutoHarvest`, the `Harvested { harvester, item, amount }` message.
+
+- `Choose`: an `AutoHarvest` harvester without a target takes the nearest `Ripe` harvestable that no other
+  harvester targets (`TargetedBy`, plus the targets chosen earlier in the same pass, since inserts are deferred).
+  A harvester drops a target that is harvestable but no longer ripe; other targets (an enemy) are left alone.
+- `Sense`: `Harvesting` while the target is ripe and within reach.
+- `HarvestWork` advances `With<Harvesting>`, `WhenIdle::Reset`. `React`: if the crop's `Growth` is still ripe
+  (checked on the component, so two harvesters finishing in the same tick cannot both collect), reset it, remove
+  `Ripe` and `Target`, write `Harvested`.
+
+**inventory**: `Inventory` component (item id → count, ordered), on whoever holds items.
+
+**trade**: `Gold` component, `Trade { buys, sells }` component (gold per item), the `Sell { seller, trader }`
+event: the trader buys every item it lists from the seller's inventory and pays the seller's gold.
+
+**mana**: `Mana { current, max }`, `Stat<ManaRegeneration>`; regenerates in `Progress`.
+
+### Game plugins
+
+They compose mechanics and may name game content where the rule needs it.
+
+- **farmer**: spawns the farmer as `Farmer`, `Stat<MoveSpeed>`, `Mana`, `Inventory` (starting seeds), `Gold`
+  (starting gold), `Harvester` with `Pursue`. Right click: walk (`MoveTo`), plant (`MoveTo` + `Planting { plot }`
+  + `PlantWork`, active once arrived) or harvest (`Target` the ripe crop).
+  - **Busy**: a `Busy` marker (SparseSet) refuses new orders ("The farmer is busy"). Each action owns it: planting
+    adds it on arrival and removes it when done; spells add it when casting starts and remove it when done;
+    harvesting adds it while the farmer has `Harvesting`. A new action adds and removes `Busy`; the order check
+    never changes.
+  - **Replacing orders**: an accepted order (walk, plant, harvest, cast) first cancels the pending one with
+    `EntityCommands::cancel_orders` (removes `MoveTo`, `Target`, `Planting`, `PlantWork`), so a walk order is never
+    hidden by an old target.
+  - `E` eats the first edible item and applies its effect. Every `Harvested` item, by the farmer or a rabbit, goes
+    to the farmer's inventory.
+- **rabbits**: spawns farmer rabbits as `FarmerRabbit`, `Home`, `Stat<MoveSpeed>`, `Harvester`, `AutoHarvest`,
+  `Pursue`, `Flee`. No rabbit system: they are only composition.
+- **spells**: `G` casts Growth Boost: cancel pending orders, add `Busy` and a `Casting` timer; on finish, spend
+  mana, apply the spell's effect to every crop within the radius, remove `Busy`.
+- **content**: recipes and spawning, split into `agent`, `crop`, `visual` and `effect` modules. Each recipe type
+  validates itself. `Effect { stat, multiplier, duration }` with `StatKind::{GrowthRate, ManaRegeneration,
+  MoveSpeed, MeleeDamage}` spawns a keyed modifier, so eating and spells are data.
+- **map**: spawns the path, plots, spawner, crystal (`Tags(["crystal"])`, `Health`) and the peddler with its
+  `Trade` from the level.
+- **waves**, **recruiting** (reads the peddler's `Trade` and the farmer's `Gold`), **level_flow**, **hud**
+  (reads the farmer's components), **stage** (inserts `Bounds`).
+- **visuals**: crop scale and ripe material from `Growth` and `Ripe`; a guard area ring per `Guard`, tied to it by
+  a `linked_spawn` relationship.
+
+### Recipes
 
 ```ron
 enemies: {
     "green_ant": (
-        health: 3.0,
-        speed: 2.0,
-        sight: 3.0,
+        health: 3.0, speed: 2.0, sight: 3.0,
         targets: Only(["crop", "crystal"]),
         movement: FollowPath,
+        pursue: true,
         melee: Some((damage: 1.0, range: 0.65, interval: "1500ms")),
         visual: (shape: Sphere(radius: 0.35), color: (0.1, 0.48, 0.16)),
     ),
 },
-defenders: {
-    "knight_bunny": (
-        health: 12.0,
-        speed: 3.0,
-        sight: 3.0, // also the guard area radius
-        targets: Only(["enemy"]),
-        movement: Guard,
-        melee: Some((damage: 1.0, range: 0.7, interval: "1s")),
-        visual: (shape: Capsule(radius: 0.3, length: 0.6), color: (0.86, 0.68, 0.28)),
-    ),
-},
 crops: {
     "tomato": (
-        health: 3.0,
-        growth_time: "25s",
-        yield: 1,
-        eat: Some((regeneration_multiplier: 3.0, duration: "1m")),
-        visual: (shape: Sphere(radius: 0.35), color: (0.3, 0.75, 0.25), ripe_color: (0.9, 0.15, 0.1)),
+        health: 3.0, growth_time: "25s", yield: 1,
+        eat: Some((stat: ManaRegeneration, multiplier: 3.0, duration: "1m")),
+        visual: (...),
     ),
 },
 ```
 
-Enemies and defenders share one `AgentRecipe`; the section they sit in decides the category marker.
-`movement` is an enum (`FollowPath`, `Guard`), not flags.
+Spawning a melee recipe adds `Melee`, `MeleeCooldown` and `Stat<MeleeDamage>`. `pursue: true` (required field) adds
+`Pursue`, stopping at the melee range, or on the target without melee; `pursue: false` makes a stationary agent
+that only hits or watches what comes to it. Each optional capability is an `Option` field whose type knows which
+components it inserts, so a new capability is a new field and a new type.
 
-### Game plugins
+Other level sections: `farmer` (speed, action time, mana), `seed` (`item` and `crop`: planting consumes one
+`item` and plants `crop`), `rabbits` (count, speed, harvest time, flee radius, `flee_from`), `spells`
+(`growth_boost`: mana cost, cast time, radius, `effect`), `trade`, `waves`, `map`, `difficulties`, `timeline`.
 
-They may name game content where the rule needs it, and otherwise reuse the generic components.
+### Data, validation and hot reload
 
-- `map`: loads the level asset, validates it, spawns path, plots, spawner, crystal (`Tags(["crystal"])`,
-  `Health`) and peddler.
-- `waves`: the wave script `[(at, enemy, count)]`, sorted at load, spawns enemy recipes at the spawner.
-- `farming`: farmer, rabbits, plots, seeds, mana, Growth Boost, planting, harvesting into `Inventory`,
-  eating. The farmer and rabbits use `Speed` and `Intent::MoveTo` from movement; their decisions run in
-  Decide and their work in Act. Rabbits flee anything matching `flee_from: Only(["enemy"])`.
-  The level names the crop the farmer plants (`seed: "tomato"`); `E` eats the first edible item.
-- `recruiting`: `K` starts placing the peddler's first defender offer, left click places it.
-  `Placement` is an enum (`Idle`, `Placing { defender }`), replacing the boolean flag.
-- `level_flow`, `hud`, `stage`: as today, reading the new public resources.
+Unchanged rules: recipes update on every valid reload (deferred while the running level uses a removed id);
+other sections are copied when a level starts; live entities keep spawn-time values; errors name the field.
+Validation moves next to each type (`impl Validate`), with the shared `Validate` trait and `LevelError` in
+`level/validate.rs`.
 
-### Data and hot reload
+### Policy
 
-Level file sections: `difficulties`, `timeline`, `map`, `farming`, `trade` (`buys: {"tomato": 5}`,
-`sells: {"knight_bunny": 10}`), `waves`, `enemies`, `defenders`, `crops`.
+AGENTS.md and REVIEW.md change with this design, so the next steps follow it:
 
-- `Recipes` and `RecipeVisuals` update on every reload: future spawns use new values, live entities keep
-  the values copied at spawn. If a reload during a level removes a recipe the running level still uses
-  (its waves, seed or shop), the new recipes wait for the next level start and a warning says so.
-- Every other section is copied into resources when a level starts, so a reload mid-level changes the next
-  level, not the running one.
+- The "one decision per tick, a small state component picks its intent" rule becomes: state is components that
+  come and go (short-lived ones as `SparseSet`); a behaviour selects entities by the components it needs and never
+  matches on another behaviour's state; priority comes from the phase order.
+- A component timer ticks through `TimerPlugin<T>`; the owning plugin reacts to `TimerFinished<T>`.
+- A temporary change to a number is a modifier entity on a `Stat<S>`.
+- Generic plugins live under `src/mechanics/`; game plugins at the top of `src/`.
+- REVIEW.md: an enum holding an agent's behaviour state, or a mechanic matching on another one's state, is
+  blocking.
 
-Load-time validation, each error naming its field (`enemies.green_ant.health must be greater than zero`):
-every number finite; positive health, speed, sight, ranges, intervals, growth times and multipliers
-(the Growth Boost check that exists today stays); waves and trade
-referencing existing recipes; the farming seed and `trade.buys` naming crops; at least one defender for
-sale. Waves are sorted by time instead of rejected.
+### Shortcuts
+
+- One path for the level (`PathWaypoints` resource): make paths entities when a level has two.
+- The `Placement` UI mode stays a resource: it is player input state, not an entity's state.
+
+## Extension checks
+
+The implementation is done when each of these needs only the listed changes:
+
+| Addition | Changes |
+|---|---|
+| A red ant, a big bunny, a carrot | RON only |
+| An eating or spell effect on another existing stat | RON only |
+| A ranged attack | a `ranged` mechanic (timer, projectile with `Lifetime`, `Damage`) + an optional recipe field |
+| A slowing spell | a spell in `spells` with an effect on `MoveSpeed`; no mechanic changes |
+| A stationary tower that shoots what it sees | recipe with `pursue: false`; ranged mechanic as above |
+| A stationary melee defender | RON only (`pursue: false`) |
+| A defender that also harvests | RON or composition only: harvesting leaves non-crop targets alone |
 
 ## Tests
 
-Headless `App` tests for the rules: targeting (`Only`, `Anyone`, never self, keeps a locked target,
-anchor), path following then crystal attack, crop diversion, melee timer only in reach, guard leash and
-ring despawn, crop priority over the crystal, placement (overlap, gold, cancel), growth then same-tick harvest, rabbits flee and harvest,
-selling and spending, waves at their time, level freeze on the catch-up tick, recipe validation errors
-(including negative, NaN and infinite multipliers), reload keeps live stats, a mid-level reload that renames
-a used recipe is deferred. The prototype level parses and is internally consistent.
+Headless tests for each mechanic in isolation (only `PhasePlugin` and the mechanic under test), plus the game
+rules ported from today. New cases:
 
-## Left to the builder
-
-File split inside each plugin, exact names of private systems, mesh choices for shapes, and how tests share
-setup.
+- timer: active filter; `Pause`, `Reset` and `Continue` when idle; once vs repeating; `TimerFinished` count.
+- stat: multipliers multiply; a modifier expires with its lifetime; same key refreshes; modifiers die with their
+  target.
+- targeting: a despawned target removes `Target`; choosing a target does not move the agent.
+- movement: pursuit wins over `MoveTo`; path and home fallbacks.
+- melee: cooldown only advances in reach; no damage when out of reach at the finish tick.
+- flee drops the target and wins over steering; the guard leash holds after movement.
+- harvesters do not share a target, even when choosing in the same pass; two finishing on the same tick collect
+  once; a crop ripening this tick is harvested this tick; harvest resets growth and removes `Ripe`.
+- stat: removing one of two modifiers keeps the other.
+- farmer: busy rule; a walk order cancels a pending harvest; harvested items go to the farmer's inventory; eating
+  applies the effect; seeds are items.
+- trade: selling to the peddler entity.
+- Every existing test keeps its meaning.
 
 ## References
 
-- [Bevy relationships](https://docs.rs/bevy/0.20.1/bevy/ecs/relationship/index.html) (`linked_spawn` for
-  the guard ring)
-- [Bevy `#[require]`](https://docs.rs/bevy/0.20.1/bevy/ecs/component/trait.Component.html#required-components)
-- [Unity DOTS: authoring and baking](https://docs.unity3d.com/Packages/com.unity.entities@1.0/manual/baking.html),
-  the same split between authored data and runtime components
+- [Bevy relationships](https://docs.rs/bevy/0.20.1/bevy/ecs/relationship/index.html)
+- [Bevy component storage](https://docs.rs/bevy/0.20.1/bevy/ecs/component/trait.Component.html#choosing-a-storage-type)
+- [Bevy `Timer`](https://docs.rs/bevy/0.20.1/bevy/time/struct.Timer.html)
+- [Unity DOTS enableable components](
+  https://docs.unity3d.com/Packages/com.unity.entities@1.0/manual/components-enableable.html), the same
+  "state as presence" idea
