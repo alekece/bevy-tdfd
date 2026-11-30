@@ -6,7 +6,13 @@
 //! other. Game plugins gate the phases (see `game.rs`); mechanics never order themselves against
 //! other plugins.
 
+pub mod flee;
+pub mod guard;
+pub mod health;
+pub mod melee;
+pub mod movement;
 pub mod stat;
+pub mod targeting;
 pub mod timer;
 
 use bevy::app::PluginGroupBuilder;
