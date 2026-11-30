@@ -12,6 +12,12 @@ use thiserror::Error;
 /// Why a level definition is invalid. Each variant names the offending field.
 #[derive(Error, Debug, Clone, PartialEq)]
 pub enum LevelError {
+    #[error("{field} must lie within the field")]
+    OutsideField { field: String },
+    #[error("{field} overlaps another bed")]
+    OverlappingBeds { field: String },
+    #[error("map.beds[0] must have a first cell where seed.crop can be planted")]
+    NoOpeningSite,
     #[error("{field} must be a finite number")]
     NotFinite { field: String },
     #[error("{field} must be greater than zero")]

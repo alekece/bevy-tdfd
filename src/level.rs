@@ -117,6 +117,12 @@ impl LevelDefinition {
             "crops",
         )?;
 
+        let footprint = self.recipes.crops[&self.seed.crop].footprint;
+
+        if self.map.opening_site(footprint).is_none() {
+            return Err(LevelError::NoOpeningSite);
+        }
+
         for id in self.trade.buys.keys() {
             LevelError::require_recipe(&self.recipes.crops, "trade.buys".to_owned(), id, "crops")?;
         }
@@ -314,7 +320,13 @@ mod tests {
         let level = parse(PROTOTYPE_LEVEL).unwrap();
 
         assert!(level.map.path.waypoints().len() >= 2);
-        assert_eq!(level.map.plots.len(), 3);
+        assert!(
+            level
+                .map
+                .beds
+                .iter()
+                .all(|bed| bed.rows > 1 && bed.columns > 1)
+        );
         assert!(level.timeline.sell_window < level.timeline.length);
         assert!(!level.waves.waves().is_empty());
         assert!(!level.trade.sells.is_empty());
@@ -344,7 +356,7 @@ mod tests {
     }
 
     #[test]
-    fn prototype_plots_are_in_sight_of_path_followers() {
+    fn prototype_beds_are_in_sight_of_path_followers() {
         let level = parse(PROTOTYPE_LEVEL).unwrap();
         let followers = level
             .recipes
@@ -356,9 +368,9 @@ mod tests {
             assert!(
                 level
                     .map
-                    .plots
+                    .beds
                     .iter()
-                    .all(|plot| level.map.path.distance_to(*plot) <= follower.sight)
+                    .all(|bed| level.map.path.distance_to(bed.bounds().center()) <= follower.sight)
             );
         }
     }
@@ -366,6 +378,23 @@ mod tests {
     #[test]
     fn malformed_level_is_a_parse_error() {
         assert!(parse("(difficulties: (easy: (seeds: 1").is_err());
+    }
+
+    #[test]
+    fn invalid_bed_or_seed_footprint_names_its_field() {
+        for (original, invalid, field) in [
+            ("rows: 4", "rows: 0", "map.beds[0].rows"),
+            ("(-2.0, -4.0)", "(-5.0, -4.0)", "map.beds[1] overlaps"),
+            ("(-2.0, -4.0)", "(9.0, -4.0)", "map.beds[1] must lie within"),
+            (
+                "footprint: (1, 1)",
+                "footprint: (1, 0)",
+                "crops.tomato.footprint",
+            ),
+            ("footprint: (1, 1)", "footprint: (3, 1)", "map.beds[0]"),
+        ] {
+            assert!(error(&PROTOTYPE_LEVEL.replacen(original, invalid, 1)).contains(field));
+        }
     }
 
     #[test]

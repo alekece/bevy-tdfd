@@ -273,9 +273,9 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+    use crate::beds::PlantedArea;
     use crate::content::testing::{RecipeApp, defender};
     use crate::content::{Crop, Defender};
-    use crate::map::PlantPlot;
     use crate::mechanics::guard::GuardPlugin;
     use crate::mechanics::health::{Health, HealthPlugin};
     use crate::mechanics::melee::MeleePlugin;
@@ -453,8 +453,11 @@ mod tests {
     fn plants_can_be_inside_a_defenders_area() {
         let mut app = recruiting_app(5);
 
-        app.world_mut()
-            .spawn((PlantPlot, Crop, Transform::from_xyz(0.0, 0.0, 1.0)));
+        app.world_mut().spawn((
+            Crop,
+            PlantedArea(Rect::from_center_size(Vec2::Y, Vec2::ONE)),
+            Transform::from_xyz(0.0, 0.0, 1.0),
+        ));
         place(&mut app, Vec2::ZERO);
 
         assert_eq!(defender_count(&mut app), 1);

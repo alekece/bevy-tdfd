@@ -5,6 +5,7 @@ use std::time::Duration;
 use bevy::prelude::*;
 use serde::Deserialize;
 
+use crate::beds::PlantedArea;
 use crate::content::effect::Effect;
 use crate::content::visual::CropVisual;
 use crate::content::{CROP_TAG, Crop, CropLook};
@@ -21,6 +22,8 @@ use crate::visuals::GrowthLook;
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CropRecipe {
+    /// Occupied columns and rows, independent of the growing and ripe visuals.
+    pub footprint: UVec2,
     pub health: f32,
     /// Time for a planted or harvested crop to ripen.
     #[serde(with = "humantime_serde")]
@@ -34,17 +37,18 @@ pub struct CropRecipe {
 }
 
 impl CropRecipe {
-    /// Plants the crop `id` at `position`.
+    /// Plants the crop `id` in the reserved cells.
     pub(super) fn spawn(
         &self,
         commands: &mut Commands,
         look: Option<&CropLook>,
         id: &str,
-        position: Vec2,
+        area: PlantedArea,
     ) -> Entity {
         let mut crop = commands.spawn((
             Name::new(id.to_owned()),
             Crop,
+            area,
             Tags::new([CROP_TAG, id]),
             Health::new(self.health),
             Growth::new(self.growth_time),
@@ -53,7 +57,7 @@ impl CropRecipe {
                 amount: self.harvest_yield,
             },
             Transform::from_translation(
-                position.on_ground() + Vec3::Y * self.visual.shape.height(),
+                area.0.center().on_ground() + Vec3::Y * self.visual.shape.height(),
             ),
             DespawnOnExit(GameState::InLevel),
         ));
@@ -75,6 +79,9 @@ impl CropRecipe {
 
 impl Validate for CropRecipe {
     fn validate(&self, field: &str) -> Result<(), LevelError> {
+        self.footprint
+            .as_vec2()
+            .positive(&format!("{field}.footprint"))?;
         self.health.positive(&format!("{field}.health"))?;
         self.growth_time.positive(&format!("{field}.growth_time"))?;
 

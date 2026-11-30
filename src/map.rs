@@ -1,12 +1,14 @@
-//! Map layout: the path, plant plots, spawner, crystal and peddler.
+//! Map layout: the path, planting beds, spawner, crystal and peddler.
 //!
 //! Owns the [`MapLayout`] section of the level and the peddler's [`PeddlerTrade`]. When a level
-//! starts, spawns the path, plant plots, spawner, the crystal (tagged `crystal`, with [`Health`]) and
+//! starts, spawns the path, soil, spawner, the crystal (tagged `crystal`, with [`Health`]) and
 //! the peddler with its [`Trade`], and shares the path with movement through [`PathWaypoints`].
 
+use bevy::math::DVec2;
 use bevy::prelude::*;
 use serde::Deserialize;
 
+use crate::beds::{Bed, PlantedArea};
 use crate::game::GameState;
 use crate::level::validate::{LevelError, LevelValue, Validate};
 use crate::mechanics::health::Health;
@@ -17,8 +19,7 @@ use crate::mechanics::trade::Trade;
 const CRYSTAL_TAG: &str = "crystal";
 const PATH_WIDTH: f32 = 0.8;
 const PATH_COLOR: Color = Color::srgb(0.72, 0.6, 0.42);
-const PLOT_SIZE: f32 = 1.4;
-const PLOT_COLOR: Color = Color::srgb(0.4, 0.26, 0.15);
+const SOIL_COLOR: Color = Color::srgb(0.4, 0.26, 0.15);
 const SPAWNER_COLOR: Color = Color::srgb(0.2, 0.15, 0.1);
 const CRYSTAL_COLOR: Color = Color::srgb(0.35, 0.65, 1.0);
 const PEDDLER_COLOR: Color = Color::srgb(0.55, 0.35, 0.7);
@@ -30,10 +31,20 @@ pub struct MapLayout {
     /// Crystal health before it breaks.
     pub crystal_health: f32,
     pub path: MonsterPath,
-    pub plots: Vec<Vec2>,
+    pub beds: Vec<Bed>,
     pub peddler: Vec2,
     pub farmer_start: Vec2,
     pub rabbit_home: Vec2,
+}
+
+impl MapLayout {
+    /// The area available for the automatic first planting order, before any crop exists.
+    pub fn opening_site(&self, footprint: UVec2) -> Option<PlantedArea> {
+        let bed = self.beds.first()?;
+        let site = bed.candidate(bed.origin.as_vec2(), footprint, &self.path)?;
+
+        site.fits.then_some(site.area)
+    }
 }
 
 impl Validate for MapLayout {
@@ -45,8 +56,16 @@ impl Validate for MapLayout {
             waypoint.finite(&format!("{field}.path[{index}]"))?;
         }
 
-        for (index, plot) in self.plots.iter().enumerate() {
-            plot.finite(&format!("{field}.plots[{index}]"))?;
+        for (index, bed) in self.beds.iter().enumerate() {
+            let field = format!("{field}.beds[{index}]");
+            bed.validate(&field)?;
+
+            if self.beds[..index]
+                .iter()
+                .any(|other| !bed.bounds().intersect(other.bounds()).is_empty())
+            {
+                return Err(LevelError::OverlappingBeds { field });
+            }
         }
 
         self.peddler.finite(&format!("{field}.peddler"))?;
@@ -74,6 +93,45 @@ impl MonsterPath {
     /// Every waypoint, from the spawner to the crystal.
     pub fn waypoints(&self) -> &[Vec2] {
         &self.0
+    }
+
+    /// Does the rectangle overlap a lane strip, including its square end caps?
+    pub fn crosses(&self, area: Rect) -> bool {
+        self.0.windows(2).any(|segment| {
+            let (start, end) = (segment[0], segment[1]);
+            let half_width = PATH_WIDTH * 0.5;
+
+            if start.x == end.x || start.y == end.y {
+                let lane = Rect::from_corners(start, end).inflate(half_width);
+
+                return !area.intersect(lane).is_empty();
+            }
+
+            let (start, end) = (start.as_dvec2(), end.as_dvec2());
+            let (min, max) = (area.min.as_dvec2(), area.max.as_dvec2());
+            let segment = end - start;
+            let length = segment.length();
+            let half_width = f64::from(half_width);
+            // Project the square end cap onto the soil's two world axes.
+            let outset = half_width * (segment.x.abs() + segment.y.abs()) / length;
+
+            if min.cmpge(start.max(end) + outset).any() || max.cmple(start.min(end) - outset).any()
+            {
+                return false;
+            }
+
+            // Then project the extreme soil corners onto the lane's own axes. Keep the axes
+            // unnormalized so exact corner contact isn't rounded into a crossing.
+            let cap = half_width * length;
+
+            [segment, segment.perp()].into_iter().all(|axis| {
+                let positive = axis.cmpge(DVec2::ZERO);
+                let near = DVec2::select(positive, min, max);
+                let far = DVec2::select(positive, max, min);
+
+                (near - end).dot(axis) < cap && (far - start).dot(axis) > -cap
+            })
+        })
     }
 
     /// Distance from a point to the nearest path segment.
@@ -109,10 +167,6 @@ impl TryFrom<Vec<Vec2>> for MonsterPath {
         Ok(Self(waypoints))
     }
 }
-
-/// A spot where the farmer can plant a crop.
-#[derive(Component, Debug)]
-pub struct PlantPlot;
 
 /// Where enemies appear.
 #[derive(Component, Debug)]
@@ -164,16 +218,22 @@ fn spawn_map(
         ));
     }
 
-    let plot_mesh = meshes.add(Cuboid::new(PLOT_SIZE, 0.05, PLOT_SIZE));
-    let plot_material = materials.add(PLOT_COLOR);
+    // Soil stays above the ground but below a lane crossing the bed.
+    let soil_mesh = meshes.add(Cuboid::new(1.0, 0.012, 1.0));
+    let soil_material = materials.add(SOIL_COLOR);
 
-    for plot in &layout.plots {
+    for bed in &layout.beds {
+        let bounds = bed.bounds();
+
         commands.spawn((
-            Name::new("Plant plot"),
-            PlantPlot,
-            Mesh3d(plot_mesh.clone()),
-            MeshMaterial3d(plot_material.clone()),
-            Transform::from_translation(plot.on_ground()),
+            Name::new("Planting bed"),
+            Mesh3d(soil_mesh.clone()),
+            MeshMaterial3d(soil_material.clone()),
+            Transform::from_translation(bounds.center().on_ground()).with_scale(Vec3::new(
+                bounds.width(),
+                1.0,
+                bounds.height(),
+            )),
             DespawnOnExit(GameState::InLevel),
         ));
     }
@@ -215,12 +275,12 @@ fn spawn_map(
 pub mod testing {
     use super::*;
 
-    /// A straight path from (-9, 0) to (9, 0) and no plots.
+    /// A straight path from (-9, 0) to (9, 0) and no beds.
     pub fn layout() -> MapLayout {
         MapLayout {
             crystal_health: 100.0,
             path: MonsterPath::try_from(vec![Vec2::new(-9.0, 0.0), Vec2::new(9.0, 0.0)]).unwrap(),
-            plots: vec![],
+            beds: vec![],
             peddler: Vec2::ZERO,
             farmer_start: Vec2::ZERO,
             rabbit_home: Vec2::ZERO,

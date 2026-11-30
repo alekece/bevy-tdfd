@@ -3,6 +3,7 @@
 //! Generic mechanics live in [`mechanics`]; the other modules are game plugins that compose them.
 //! [`GamePlugins`] adds every plugin of the game.
 
+mod beds;
 mod content;
 mod farmer;
 mod game;
@@ -23,6 +24,7 @@ mod waves;
 use bevy::app::PluginGroupBuilder;
 use bevy::prelude::*;
 
+use crate::beds::BedPreviewPlugin;
 use crate::content::ContentPlugin;
 use crate::farmer::FarmerPlugin;
 use crate::game::GamePlugin;
@@ -77,6 +79,7 @@ impl PluginGroup for GamePlugins {
             .add(RabbitsPlugin)
             .add(SpellsPlugin)
             .add(RecruitingPlugin)
+            .add(BedPreviewPlugin)
             .add(VisualsPlugin)
             .add(HudPlugin)
             .add(LevelFlowPlugin)

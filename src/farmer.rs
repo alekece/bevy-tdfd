@@ -5,7 +5,7 @@
 //! harvest picks its [`Target`] crop, mana regenerates its [`Mana`], and it holds the [`Inventory`]
 //! and [`Gold`] that trade and recruiting use.
 //!
-//! - Right click ([`OrderAt`]): walk, plant on an empty plot, or harvest a ripe crop. An accepted
+//! - Right click ([`OrderAt`]): walk, plant on free soil, or harvest a ripe crop. An accepted
 //!   order cancels the pending one ([`CancelOrders`]); a [`Busy`] farmer refuses new orders. Each
 //!   action owns `Busy`: planting from arrival to the end of the work, harvesting while
 //!   [`Harvesting`], spells while casting.
@@ -18,10 +18,11 @@ use std::time::Duration;
 use bevy::prelude::*;
 use serde::Deserialize;
 
+use crate::beds::{PlantedArea, PlantingSites};
 use crate::content::{Crop, RecipeVisuals, Recipes};
 use crate::game::{DifficultySettings, GameSet, GameState, SelectedDifficulty};
 use crate::level::validate::{LevelError, LevelValue, Validate};
-use crate::map::{MapLayout, Peddler, PlantPlot};
+use crate::map::{MapLayout, Peddler};
 use crate::mechanics::Phase;
 use crate::mechanics::growth::Ripe;
 use crate::mechanics::harvest::{Harvested, Harvester, Harvesting};
@@ -36,8 +37,6 @@ use crate::stage::CursorGround;
 
 /// How close the farmer gets to a crop to harvest it, in world units.
 const REACH: f32 = 0.6;
-/// How far from a plot's center a click or a crop still counts as on the plot, in world units.
-const PLOT_RADIUS: f32 = 0.8;
 const FARMER_COLOR: Color = Color::srgb(0.85, 0.55, 0.3);
 
 /// Farmer values of a level.
@@ -91,12 +90,10 @@ pub struct SeedConfig {
 #[derive(Component, Debug)]
 pub struct Farmer;
 
-/// The farmer is on its way to plant at `plot`, or planting there once arrived.
+/// The farmer is on its way to this footprint or working there after arrival.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 #[component(storage = "SparseSet")]
-pub struct Planting {
-    pub plot: Vec2,
-}
+struct Planting(PlantedArea);
 
 /// Time planting takes, advancing once the farmer arrived at the plot.
 #[derive(Component, Debug, Clone, Deref, DerefMut)]
@@ -193,6 +190,7 @@ fn spawn_farmer(
     config: Res<FarmerConfig>,
     seed: Res<SeedConfig>,
     layout: Res<MapLayout>,
+    recipes: Res<Recipes>,
     difficulties: Res<DifficultySettings>,
     difficulty: Res<SelectedDifficulty>,
     assets: Res<FarmerAssets>,
@@ -221,11 +219,14 @@ fn spawn_farmer(
         DespawnOnExit(GameState::InLevel),
     ));
 
-    // The farmer starts the level by planting the first plot.
-    if let Some(plot) = layout.plots.first().copied() {
+    if let Some(site) = recipes
+        .crops
+        .get(&seed.crop)
+        .and_then(|recipe| layout.opening_site(recipe.footprint))
+    {
         farmer.insert((
-            MoveTo(plot),
-            Planting { plot },
+            MoveTo(site.0.center()),
+            Planting(site),
             PlantWork::new(config.action_time),
         ));
     }
@@ -268,15 +269,16 @@ fn request_sale(
     }
 }
 
-/// Walks there, and plants or harvests when the position is on a plot.
+/// Harvests the clicked ripe crop, plants on free soil, or walks to the click.
 fn order_at(
     order: On<OrderAt>,
     mut commands: Commands,
     config: Res<FarmerConfig>,
     seed: Res<SeedConfig>,
     farmer: Single<(Entity, &Inventory, Has<Busy>), With<Farmer>>,
-    plots: Query<&Transform, With<PlantPlot>>,
-    crops: Query<(Entity, &Transform, Has<Ripe>, Option<&TargetedBy>), With<Crop>>,
+    sites: PlantingSites,
+    recipes: Res<Recipes>,
+    ripe: Query<Option<&TargetedBy>, (With<Crop>, With<Ripe>)>,
     harvesters: Query<(), With<Harvester>>,
 ) {
     let (farmer, inventory, busy) = *farmer;
@@ -291,49 +293,37 @@ fn order_at(
 
     farmer.cancel_orders();
 
-    let clicked_plot = plots
-        .iter()
-        .map(|plot| plot.translation.xz())
-        .find(|plot| plot.distance(order.position) < PLOT_RADIUS);
+    if let Some(crop) = sites.occupant(order.position)
+        && let Ok(targeted_by) = ripe.get(crop)
+    {
+        let claimed = targeted_by.is_some_and(|targeted_by| {
+            targeted_by
+                .iter()
+                .any(|harvester| harvester != farmer.id() && harvesters.contains(harvester))
+        });
 
-    let Some(plot) = clicked_plot else {
-        farmer.insert(MoveTo(order.position));
+        if claimed {
+            info!("That crop is already being harvested");
+        } else {
+            farmer.insert(Target(crop));
+        }
 
         return;
-    };
+    }
 
-    let crop = crops
-        .iter()
-        .find(|(_, crop, _, _)| crop.translation.xz().distance(plot) < PLOT_RADIUS);
+    let site = recipes
+        .crops
+        .get(&seed.crop)
+        .and_then(|recipe| sites.at(order.position, recipe.footprint));
 
-    match crop {
-        Some((crop, _, true, targeted_by)) => {
-            let claimed = targeted_by.is_some_and(|targeted_by| {
-                targeted_by
-                    .iter()
-                    .any(|harvester| harvesters.contains(harvester))
-            });
-
-            if claimed {
-                info!("That crop is already being harvested");
-            } else {
-                farmer.insert(Target(crop));
-            }
-        }
-        Some((_, _, false, _)) => {
-            farmer.insert(MoveTo(plot));
-        }
-        None if inventory.count(&seed.item) > 0 => {
-            farmer.insert((
-                MoveTo(plot),
-                Planting { plot },
-                PlantWork::new(config.action_time),
-            ));
-        }
-        None => {
-            info!("No seed left to plant");
-            farmer.insert(MoveTo(plot));
-        }
+    if let Some(site) = site.filter(|site| site.fits && inventory.count(&seed.item) > 0) {
+        farmer.insert((
+            MoveTo(site.area.0.center()),
+            Planting(site.area),
+            PlantWork::new(config.action_time),
+        ));
+    } else {
+        farmer.insert(MoveTo(order.position));
     }
 }
 
@@ -391,7 +381,7 @@ fn start_planting(
     }
 }
 
-/// Plants the seed's crop when the work finishes, if the plot is still free and a seed is left.
+/// Plants only if the ordered area still matches the recipe, still fits, and a seed remains.
 fn plant(
     mut commands: Commands,
     mut finished: MessageReader<TimerFinished<PlantWork>>,
@@ -399,33 +389,30 @@ fn plant(
     recipes: Res<Recipes>,
     visuals: Res<RecipeVisuals>,
     mut farmers: Query<(&Planting, &mut Inventory)>,
-    plots: Query<&Transform, With<PlantPlot>>,
-    crops: Query<&Transform, With<Crop>>,
+    sites: PlantingSites,
 ) {
     for work in finished.read() {
         let Ok((planting, mut inventory)) = farmers.get_mut(work.entity) else {
             continue;
         };
 
-        let plot = planting.plot;
-
         commands
             .entity(work.entity)
             .remove::<(Planting, PlantWork, Busy)>();
 
-        let plot_exists = plots
-            .iter()
-            .any(|candidate| candidate.translation.xz().distance(plot) < PLOT_RADIUS);
-        let occupied = crops
-            .iter()
-            .any(|crop| crop.translation.xz().distance(plot) < PLOT_RADIUS);
+        let site = recipes
+            .crops
+            .get(&seed.crop)
+            .and_then(|recipe| sites.at(planting.0.anchor(), recipe.footprint));
 
-        if !plot_exists || occupied || inventory.count(&seed.item) == 0 {
+        if !site.is_some_and(|site| site.fits && site.area == planting.0)
+            || inventory.count(&seed.item) == 0
+        {
             continue;
         }
 
         if recipes
-            .spawn_crop(&mut commands, &visuals, &seed.crop, plot)
+            .spawn_crop(&mut commands, &visuals, &seed.crop, planting.0)
             .is_some()
         {
             inventory.take(&seed.item);
@@ -451,10 +438,12 @@ pub mod testing {
     use std::collections::BTreeMap;
 
     use super::*;
+    use crate::beds::Bed;
     use crate::content::effect::StatKind;
     use crate::content::testing::{RecipeApp, crop};
     use crate::content::{CROP_TAG, Effect};
     use crate::game::StartingResources;
+    use crate::map::MonsterPath;
     use crate::map::testing::layout;
     use crate::mechanics::flee::FleePlugin;
     use crate::mechanics::growth::GrowthPlugin;
@@ -524,7 +513,15 @@ pub mod testing {
         pub fn start(self) -> App {
             let mut app = App::level();
             let mut layout = layout();
-            layout.plots = vec![PLOT_A, PLOT_B];
+            layout.beds = [PLOT_A, PLOT_B]
+                .map(|center| Bed {
+                    origin: (center - Vec2::splat(0.5)).as_dvec2(),
+                    columns: 2,
+                    rows: 2,
+                })
+                .into();
+            layout.path =
+                MonsterPath::try_from(vec![Vec2::new(-9.0, -2.0), Vec2::new(9.0, -2.0)]).unwrap();
             layout.farmer_start = PLOT_A;
             layout.rabbit_home = Vec2::new(0.0, 8.0);
 
@@ -556,11 +553,6 @@ pub mod testing {
                 seeds: self.seeds,
                 gold: 0,
             }));
-
-            for plot in [PLOT_A, PLOT_B] {
-                app.world_mut()
-                    .spawn((PlantPlot, Transform::from_translation(plot.on_ground())));
-            }
 
             app.enter(GameState::InLevel);
 
@@ -624,12 +616,120 @@ pub mod testing {
 mod tests {
     use super::testing::{Farm, FarmApp, PLOT_A, PLOT_B, SECOND, SEED};
     use super::*;
+    use crate::map::MonsterPath;
     use crate::mechanics::growth::Growth;
     use crate::mechanics::harvest::Harvestable;
     use crate::mechanics::stat::ModifierOf;
     use crate::mechanics::targeting::Tags;
     use crate::mechanics::trade::Trade;
     use crate::testing::{STEP, TestApp};
+
+    #[test]
+    fn adjacent_order_snaps_to_the_next_cell_without_spending_up_front() {
+        let mut app = Farm::new(2).start();
+        app.advance_by(2 * SECOND);
+        app.order_at(PLOT_A + Vec2::new(0.7, 0.35));
+        assert_eq!(app.held(SEED), 1);
+        app.advance_by(2 * SECOND);
+
+        assert_eq!(app.crops().len(), 2);
+        assert_eq!(app.held(SEED), 0);
+        assert!(app.crops().iter().any(|crop| {
+            app.world()
+                .get::<Transform>(*crop)
+                .unwrap()
+                .translation
+                .xz()
+                == PLOT_A + Vec2::X
+        }));
+    }
+
+    #[test]
+    fn planting_rechecks_the_far_cell_when_work_finishes() {
+        let mut app = Farm::new(2).start();
+        app.advance_by(2 * SECOND);
+        app.world_mut()
+            .resource_mut::<Recipes>()
+            .crops
+            .get_mut("a")
+            .unwrap()
+            .footprint = UVec2::new(2, 1);
+        app.order_at(PLOT_B).advance_by(SECOND / 2);
+        let farmer = app.farmer();
+
+        assert!(app.world().get::<Busy>(farmer).is_some());
+        app.world_mut().spawn(PlantedArea(Rect::from_center_size(
+            PLOT_B + Vec2::X,
+            Vec2::ONE,
+        )));
+        app.advance_by(SECOND);
+        assert_eq!(app.crops().len(), 1);
+        assert_eq!(app.held(SEED), 1);
+        assert!(app.world().get::<Busy>(farmer).is_none());
+    }
+
+    #[test]
+    fn a_lane_in_the_second_cell_blocks_the_whole_planting_order() {
+        let mut app = Farm::new(2).start();
+        app.advance_by(2 * SECOND);
+        app.world_mut()
+            .resource_mut::<Recipes>()
+            .crops
+            .get_mut("a")
+            .unwrap()
+            .footprint = UVec2::new(2, 1);
+        app.world_mut().resource_mut::<MapLayout>().path =
+            MonsterPath::try_from(vec![Vec2::new(7.0, -2.0), Vec2::new(7.0, 3.0)]).unwrap();
+        app.order_at(PLOT_B);
+        let farmer = app.farmer();
+
+        assert!(app.world().get::<Planting>(farmer).is_none());
+        app.advance_by(2 * SECOND);
+        assert_eq!(app.held(SEED), 1);
+        assert_eq!(app.crops().len(), 1);
+    }
+
+    #[test]
+    fn a_reloaded_recipe_cannot_change_the_ordered_or_planted_footprint() {
+        let mut app = Farm::new(2).start();
+        app.advance_by(2 * SECOND);
+        app.order_at(PLOT_B).advance_by(SECOND / 2);
+        app.world_mut()
+            .resource_mut::<Recipes>()
+            .crops
+            .get_mut("a")
+            .unwrap()
+            .footprint = UVec2::new(2, 1);
+        app.advance_by(SECOND);
+        let crops = app.crops();
+
+        assert_eq!(crops.len(), 1);
+        assert_eq!(
+            app.world().get::<PlantedArea>(crops[0]).unwrap().0.size(),
+            Vec2::ONE
+        );
+        assert_eq!(app.held(SEED), 1);
+    }
+
+    #[test]
+    fn overhanging_order_is_free_and_a_ripe_multicell_crop_can_be_picked_from_either_cell() {
+        let mut app = Farm::new(2).start();
+        app.advance_by(2 * SECOND);
+        app.world_mut()
+            .resource_mut::<Recipes>()
+            .crops
+            .get_mut("a")
+            .unwrap()
+            .footprint = UVec2::new(2, 1);
+
+        app.order_at(PLOT_B + Vec2::X).advance_by(2 * SECOND);
+        assert_eq!(app.crops().len(), 1);
+        assert_eq!(app.held(SEED), 1);
+        app.order_at(PLOT_B).advance_by(12 * SECOND);
+        assert_eq!(app.crops().len(), 2);
+        app.order_at(PLOT_B + Vec2::X).advance_by(2 * SECOND);
+        assert_eq!(app.held("a"), 1);
+    }
 
     #[test]
     fn planting_requires_and_consumes_a_seed() {
@@ -697,13 +797,10 @@ mod tests {
     fn farmer_does_not_target_a_crop_another_harvester_claimed() {
         let mut app = Farm::new(1).start();
 
-        app.advance_by(2 * SECOND);
+        app.advance_by(12 * SECOND);
 
         let crop = app.crops()[0];
-        app.world_mut()
-            .get_mut::<Growth>(crop)
-            .unwrap()
-            .advance(Duration::from_secs(10));
+        assert!(app.world().get::<Ripe>(crop).is_some());
 
         let other_harvester = app
             .world_mut()
@@ -769,7 +866,10 @@ mod tests {
         app.order_at(PLOT_B);
         assert_eq!(
             app.world().get::<Planting>(farmer),
-            Some(&Planting { plot: PLOT_B })
+            Some(&Planting(PlantedArea(Rect::from_center_size(
+                PLOT_B,
+                Vec2::ONE
+            ))))
         );
     }
 
@@ -807,6 +907,11 @@ mod tests {
             .translation = away.on_ground();
         app.order_at(PLOT_A);
         assert!(app.world().get::<Target>(farmer).is_some());
+
+        let crop = app.crops()[0];
+
+        app.order_at(PLOT_A);
+        assert_eq!(app.world().get::<Target>(farmer), Some(&Target(crop)));
 
         app.order_at(away + Vec2::X);
         assert!(app.world().get::<Target>(farmer).is_none());
