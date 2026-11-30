@@ -48,6 +48,14 @@ impl MeleeRecipe {
     }
 }
 
+impl Validate for MeleeRecipe {
+    fn validate(&self, field: &str) -> Result<(), LevelError> {
+        self.damage.finite(&format!("{field}.damage"))?;
+        self.range.positive(&format!("{field}.range"))?;
+        self.interval.positive(&format!("{field}.interval"))
+    }
+}
+
 /// An enemy or defender variant.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -59,9 +67,9 @@ pub struct AgentRecipe {
     pub sight: f32,
     pub targets: Targets,
     pub movement: Roaming,
-    /// Whether the agent walks up to its target: to its melee range, or onto the target without
-    /// melee. A stationary agent only acts on what comes to it.
-    pub pursue: bool,
+    /// Distance, in world units, at which the agent stops when walking up to its target. `None` is
+    /// a stationary agent, which only acts on what comes to it.
+    pub pursue: Option<f32>,
     pub melee: Option<MeleeRecipe>,
     pub visual: Visual,
 }
@@ -78,9 +86,7 @@ impl AgentRecipe {
         position: Vec2,
     ) -> Entity {
         let sight = Sight { radius: self.sight };
-        let pursue = self.pursue.then(|| Pursue {
-            distance: self.melee.as_ref().map_or(0.0, |melee| melee.range),
-        });
+        let pursue = self.pursue.map(|distance| Pursue { distance });
         let mut agent = commands.spawn((
             Name::new(id.to_owned()),
             category,
@@ -123,19 +129,15 @@ impl AgentRecipe {
     }
 }
 
-impl Validate for MeleeRecipe {
-    fn validate(&self, field: &str) -> Result<(), LevelError> {
-        self.damage.finite(&format!("{field}.damage"))?;
-        self.range.positive(&format!("{field}.range"))?;
-        self.interval.positive(&format!("{field}.interval"))
-    }
-}
-
 impl Validate for AgentRecipe {
     fn validate(&self, field: &str) -> Result<(), LevelError> {
         self.health.positive(&format!("{field}.health"))?;
         self.speed.positive(&format!("{field}.speed"))?;
         self.sight.positive(&format!("{field}.sight"))?;
+
+        if let Some(pursue) = self.pursue {
+            pursue.non_negative(&format!("{field}.pursue"))?;
+        }
 
         if let Some(melee) = &self.melee {
             melee.validate(&format!("{field}.melee"))?;

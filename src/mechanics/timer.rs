@@ -98,6 +98,12 @@ where
     F: QueryFilter + 'static,
 {
     fn build(&self, app: &mut App) {
+        assert!(
+            !app.world().contains_resource::<IdleRule<T>>(),
+            "TimerPlugin<{}> added twice: each timer type has one owner",
+            std::any::type_name::<T>()
+        );
+
         app.add_message::<TimerFinished<T>>()
             .insert_resource(IdleRule::<T> {
                 when_idle: self.when_idle,
@@ -207,6 +213,12 @@ mod tests {
         TimerPlugin::<Work>::default()
             .active_when::<With<Active>>()
             .when_idle(when_idle)
+    }
+
+    #[test]
+    #[should_panic(expected = "added twice")]
+    fn a_timer_type_has_one_owner() {
+        app(plugin(WhenIdle::Pause)).add_plugins(TimerPlugin::<Work>::default());
     }
 
     #[test]

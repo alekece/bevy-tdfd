@@ -1,7 +1,8 @@
 //! Targeting: who an agent goes after.
 //!
 //! Owns [`Tags`] (what an entity is), [`Targets`] (what an agent goes after), [`Sight`] and
-//! [`SightAnchor`] (how far and from where it looks), and the [`Target`] relationship. In
+//! [`SightAnchor`] (how far and from where it looks), the [`Target`] relationship and the
+//! [`Distracted`] marker: an agent does not choose targets while distracted. In
 //! [`Phase::Choose`], an agent keeps a target that still matches and is in sight, otherwise takes the
 //! nearest match of the highest priority in sight, otherwise drops the target it chose. A target set
 //! by another behaviour that this agent's [`Targets`] does not match is left alone. Despawning a
@@ -82,6 +83,11 @@ pub struct Target(pub Entity);
 #[relationship_target(relationship = Target)]
 pub struct TargetedBy(Vec<Entity>);
 
+/// The agent is busy with something more urgent and does not choose targets, by any behaviour.
+#[derive(Component, Debug)]
+#[component(storage = "SparseSet")]
+pub struct Distracted;
+
 /// Picks targets for agents with [`Targets`] and [`Sight`].
 pub struct TargetingPlugin;
 
@@ -93,14 +99,17 @@ impl Plugin for TargetingPlugin {
 
 fn choose_targets(
     mut commands: Commands,
-    agents: Query<(
-        Entity,
-        &Transform,
-        &Targets,
-        &Sight,
-        Option<&SightAnchor>,
-        Option<&Target>,
-    )>,
+    agents: Query<
+        (
+            Entity,
+            &Transform,
+            &Targets,
+            &Sight,
+            Option<&SightAnchor>,
+            Option<&Target>,
+        ),
+        Without<Distracted>,
+    >,
     candidates: Query<(Entity, &Transform, &Tags)>,
 ) {
     for (agent, transform, targets, sight, anchor, current) in &agents {
@@ -268,6 +277,21 @@ mod tests {
         app.update();
 
         assert_eq!(target_of(&app, agent), None);
+    }
+
+    #[test]
+    fn distracted_agents_do_not_choose_targets() {
+        let mut app = targeting_app();
+        let enemy = spawn_tagged(&mut app, &["enemy"], Vec2::new(1.0, 0.0));
+        let agent = spawn_agent(&mut app, only(&["enemy"]), 3.0, Vec2::ZERO);
+        app.world_mut().entity_mut(agent).insert(Distracted);
+
+        app.update();
+        assert_eq!(target_of(&app, agent), None);
+
+        app.world_mut().entity_mut(agent).remove::<Distracted>();
+        app.update();
+        assert_eq!(target_of(&app, agent), Some(enemy));
     }
 
     #[test]

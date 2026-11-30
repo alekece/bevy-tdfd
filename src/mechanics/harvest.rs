@@ -3,8 +3,8 @@
 //! Owns [`Harvestable`], [`Harvester`], [`HarvestWork`], [`Harvesting`], [`AutoHarvest`] and the
 //! [`Harvested`] message. Depends on growth's [`Growth`] and [`Ripe`] and on targeting's [`Target`].
 //!
-//! - [`Phase::Choose`]: an [`AutoHarvest`] harvester without a target takes the nearest ripe
-//!   harvestable no other harvester targets. When a harvestable stops being ripe, harvesters
+//! - [`Phase::Choose`]: an [`AutoHarvest`] harvester without a target, and not targeting's
+//!   [`Distracted`], takes the nearest ripe harvestable no other harvester targets. When a harvestable stops being ripe, harvesters
 //!   targeting it drop it; other targets are left alone.
 //! - [`Phase::Sense`]: [`Harvesting`] while the target is ripe and within reach.
 //! - [`HarvestWork`] advances while harvesting and restarts otherwise.
@@ -18,7 +18,7 @@ use bevy::prelude::*;
 
 use crate::mechanics::Phase;
 use crate::mechanics::growth::{Growth, Ripe};
-use crate::mechanics::targeting::{Target, TargetedBy};
+use crate::mechanics::targeting::{Distracted, Target, TargetedBy};
 use crate::mechanics::timer::{TimerFinished, TimerPlugin, WhenIdle};
 
 /// Slack on harvest reach for float error once a harvester stopped at its reach, in world units.
@@ -96,7 +96,15 @@ impl Plugin for HarvestPlugin {
 
 fn choose_harvests(
     mut commands: Commands,
-    harvesters: Query<(Entity, &Transform), (With<AutoHarvest>, With<Harvester>, Without<Target>)>,
+    harvesters: Query<
+        (Entity, &Transform),
+        (
+            With<AutoHarvest>,
+            With<Harvester>,
+            Without<Target>,
+            Without<Distracted>,
+        ),
+    >,
     is_harvester: Query<(), With<Harvester>>,
     ripe: Query<(Entity, &Transform, Option<&TargetedBy>), (With<Harvestable>, With<Ripe>)>,
     mut claimed: Local<Vec<Entity>>,
@@ -282,6 +290,23 @@ mod tests {
         let targets = [target_of(&app, first), target_of(&app, second)];
         assert_eq!(targets.iter().flatten().count(), 1, "{targets:?}");
         assert!(targets.contains(&Some(harvestable)));
+    }
+
+    #[test]
+    fn distracted_harvesters_choose_nothing() {
+        let mut app = app();
+        let harvestable = spawn_harvestable(&mut app, STEP, 0.0);
+        let harvester = harvester(&mut app, Duration::from_secs(5), 1.0);
+        app.world_mut()
+            .entity_mut(harvester)
+            .insert((AutoHarvest, Distracted));
+
+        app.advance_by(STEP * 3);
+        assert_eq!(target_of(&app, harvester), None);
+
+        app.world_mut().entity_mut(harvester).remove::<Distracted>();
+        app.update();
+        assert_eq!(target_of(&app, harvester), Some(harvestable));
     }
 
     #[test]

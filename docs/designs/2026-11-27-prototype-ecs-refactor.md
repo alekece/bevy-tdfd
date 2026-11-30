@@ -128,9 +128,9 @@ TimerPlugin::<MeleeCooldown>::default()
 
 - A modifier is an entity: `ModifierOf(target)` (relationship, `linked_spawn` on `Modifiers` so modifiers die
   with their target), `Multiplier<S>(f32)`, `ModifierKey(String)` and usually a `Lifetime`.
-- `StatPlugin<S>` recomputes `value = base × product of multipliers` in observers on `Add`/`Remove` of
-  `Multiplier<S>`: modifiers change rarely, so no system polls them. `Remove` observers run before the component
-  is gone, so that recomputation excludes the departing modifier explicitly.
+- `StatPlugin<S>` recomputes `value = base × product of multipliers` (`Stat::recompute`) in observers on
+  `Add`/`Remove` of `Multiplier<S>`: modifiers change rarely, so no system polls them. `Remove` observers run before
+  the component is gone, so that recomputation excludes the departing modifier explicitly.
 - A new modifier with the same key on the same target replaces the old one (refresh, no stacking), which is the
   prototype's behaviour for re-casting and re-eating.
 
@@ -143,11 +143,12 @@ TimerPlugin::<MeleeCooldown>::default()
   away from home gets `MoveTo(home)`. Neither needs to know about targets.
 
 **targeting**: `Tags`, `Targets::{Anyone, Only([..])}` (order is priority), `Sight { radius }`,
-`SightAnchor(Vec2)` (sight measured from a fixed point, such as a guarded home), and
-`Target(Entity)`: a SparseSet relationship whose target holds `TargetedBy`.
+`SightAnchor(Vec2)` (sight measured from a fixed point, such as a guarded home),
+`Target(Entity)`: a SparseSet relationship whose target holds `TargetedBy`, and `Distracted` (SparseSet): an agent
+busy with something more urgent does not choose targets, by any behaviour.
 
 - `Choose`: an agent with `Targets` and `Sight` keeps a valid target, otherwise takes the nearest of the highest
-  priority, otherwise loses `Target`. Never itself.
+  priority, otherwise loses `Target`. Never itself, and never while `Distracted`.
 - Despawning a targeted entity removes `Target` from everyone pointing at it (Bevy relationship hooks), so no
   system checks for dead targets.
 - Choosing a target does nothing else: walking to it is `Pursue`, hitting it is `Melee`.
@@ -165,7 +166,8 @@ TimerPlugin::<MeleeCooldown>::default()
 - `React`: on `TimerFinished<MeleeCooldown>`, an attacker still in reach sends `Damage`.
 
 **flee**: `Flee { from: Targets, radius }`. `Override`: the nearest matching entity closer than
-`radius` makes the agent drop its `Target` and take `MoveTo` away from it, clamped to `Bounds`.
+`radius` makes the agent drop its `Target`, become `Distracted` and take `MoveTo` away from it, clamped to
+`Bounds`. Once safe, flee removes `Distracted` and its `MoveTo`, so a fleeing agent claims nothing meanwhile.
 
 **growth**: `Growth` (progress), `Stat<GrowthRate>` (base 1), `Ripe` (added when grown, removed when harvested).
 `Progress`: progress advances by `delta × rate`.
@@ -173,9 +175,10 @@ TimerPlugin::<MeleeCooldown>::default()
 **harvest**: `Harvestable { item, amount }`, `Harvester`, `HarvestWork(Timer)`, `Harvesting` (SparseSet),
 `AutoHarvest`, the `Harvested { harvester, item, amount }` message.
 
-- `Choose`: an `AutoHarvest` harvester without a target takes the nearest `Ripe` harvestable that no other
-  harvester targets (`TargetedBy`, plus the targets chosen earlier in the same pass, since inserts are deferred).
-  A harvester drops a target that is harvestable but no longer ripe; other targets (an enemy) are left alone.
+- `Choose`: an `AutoHarvest` harvester without a target, and not `Distracted`, takes the nearest `Ripe` harvestable
+  that no other harvester targets (`TargetedBy`, plus the targets chosen earlier in the same pass, since inserts are
+  deferred). A harvester drops a target that is harvestable but no longer ripe; other targets (an enemy) are left
+  alone.
 - `Sense`: `Harvesting` while the target is ripe and within reach.
 - `HarvestWork` advances `With<Harvesting>`, `WhenIdle::Reset`. `React`: if the crop's `Growth` is still ripe
   (checked on the component, so two harvesters finishing in the same tick cannot both collect), reset it, remove
@@ -202,15 +205,19 @@ They compose mechanics and may name game content where the rule needs it.
   - **Replacing orders**: an accepted order (walk, plant, harvest, cast) first cancels the pending one with
     `EntityCommands::cancel_orders` (removes `MoveTo`, `Target`, `Planting`, `PlantWork`), so a walk order is never
     hidden by an old target.
-  - `E` eats the first edible item and applies its effect. Every `Harvested` item, by the farmer or a rabbit, goes
+  - `E` eats the first edible item and applies its effect, keyed `eat:{item}` so eating the same item refreshes
+    its effect and different items stack. Every `Harvested` item, by the farmer or a rabbit, goes
     to the farmer's inventory.
 - **rabbits**: spawns farmer rabbits as `FarmerRabbit`, `Home`, `Stat<MoveSpeed>`, `Harvester`, `AutoHarvest`,
   `Pursue`, `Flee`. No rabbit system: they are only composition.
-- **spells**: `G` casts Growth Boost: cancel pending orders, add `Busy` and a `Casting` timer; on finish, spend
-  mana, apply the spell's effect to every crop within the radius, remove `Busy`.
+- **spells**: spells are data (`SpellsConfig`, by id). Each spell's key triggers the generic `Cast { spell }`
+  event: cancel pending orders, add `Busy` and a `Casting` timer; on finish, spend mana, apply the spell's effect,
+  keyed `spell:{id}`, to every entity whose `Tags` match the spell's `targets` within its radius of the farmer,
+  remove `Busy`. Growth Boost (`G`, crops) is one entry in RON.
 - **content**: recipes and spawning, split into `agent`, `crop`, `visual` and `effect` modules. Each recipe type
   validates itself. `Effect { stat, multiplier, duration }` with `StatKind::{GrowthRate, ManaRegeneration,
-  MoveSpeed, MeleeDamage}` spawns a keyed modifier, so eating and spells are data.
+  MoveSpeed, MeleeDamage}` spawns a keyed modifier, so eating and spells are data. A multiplier is positive and
+  at most 100, so scaled durations stay representable.
 - **map**: spawns the path, plots, spawner, crystal (`Tags(["crystal"])`, `Health`) and the peddler with its
   `Trade` from the level.
 - **waves**, **recruiting** (reads the peddler's `Trade` and the farmer's `Gold`), **level_flow**, **hud**
@@ -226,7 +233,7 @@ enemies: {
         health: 3.0, speed: 2.0, sight: 3.0,
         targets: Only(["crop", "crystal"]),
         movement: FollowPath,
-        pursue: true,
+        pursue: Some(0.65),
         melee: Some((damage: 1.0, range: 0.65, interval: "1500ms")),
         visual: (shape: Sphere(radius: 0.35), color: (0.1, 0.48, 0.16)),
     ),
@@ -240,14 +247,29 @@ crops: {
 },
 ```
 
-Spawning a melee recipe adds `Melee`, `MeleeCooldown` and `Stat<MeleeDamage>`. `pursue: true` (required field) adds
-`Pursue`, stopping at the melee range, or on the target without melee; `pursue: false` makes a stationary agent
-that only hits or watches what comes to it. Each optional capability is an `Option` field whose type knows which
-components it inserts, so a new capability is a new field and a new type.
+Spawning a melee recipe adds `Melee`, `MeleeCooldown` and `Stat<MeleeDamage>`. `pursue: Some(distance)` (required
+field, non-negative world units) adds `Pursue`, stopping `distance` from the target; `pursue: None` makes a
+stationary agent that only hits or watches what comes to it. The distance is explicit so a new capability (a ranged
+attack) needs no change to how pursuit is spawned. Each optional capability is an `Option` field whose type knows
+which components it inserts, so a new capability is a new field and a new type.
 
 Other level sections: `farmer` (speed, action time, mana), `seed` (`item` and `crop`: planting consumes one
-`item` and plants `crop`), `rabbits` (count, speed, harvest time, flee radius, `flee_from`), `spells`
-(`growth_boost`: mana cost, cast time, radius, `effect`), `trade`, `waves`, `map`, `difficulties`, `timeline`.
+`item` and plants `crop`), `rabbits` (count, speed, harvest time, flee radius, `flee_from`), `spells` (by id:
+`key` letter, mana cost, cast time, radius, `targets`, `effect`), `trade`, `waves`, `map`, `difficulties`,
+`timeline`. For example:
+
+```ron
+spells: {
+    "growth_boost": (
+        key: 'G', mana_cost: 4.0, cast_time: "1500ms", radius: 3.5,
+        targets: Only(["crop"]),
+        effect: (stat: GrowthRate, multiplier: 3.0, duration: "15s"),
+    ),
+},
+```
+
+The key is a letter (Bevy's `KeyCode` is not deserializable without its `serialize` feature); validation names
+the field for a key that is not a letter, a negative cost and non-positive cast time, radius or multiplier.
 
 ### Data, validation and hot reload
 
@@ -263,7 +285,8 @@ AGENTS.md and REVIEW.md change with this design, so the next steps follow it:
 - The "one decision per tick, a small state component picks its intent" rule becomes: state is components that
   come and go (short-lived ones as `SparseSet`); a behaviour selects entities by the components it needs and never
   matches on another behaviour's state; priority comes from the phase order.
-- A component timer ticks through `TimerPlugin<T>`; the owning plugin reacts to `TimerFinished<T>`.
+- A component timer ticks through `TimerPlugin<T>`; the owning plugin reacts to `TimerFinished<T>`. One
+  `TimerPlugin` per timer type: registering a second one panics.
 - A temporary change to a number is a modifier entity on a `Stat<S>`.
 - Generic plugins live under `src/mechanics/`; game plugins at the top of `src/`.
 - REVIEW.md: an enum holding an agent's behaviour state, or a mechanic matching on another one's state, is
@@ -283,9 +306,9 @@ The implementation is done when each of these needs only the listed changes:
 | A red ant, a big bunny, a carrot | RON only |
 | An eating or spell effect on another existing stat | RON only |
 | A ranged attack | a `ranged` mechanic (timer, projectile with `Lifetime`, `Damage`) + an optional recipe field |
-| A slowing spell | a spell in `spells` with an effect on `MoveSpeed`; no mechanic changes |
-| A stationary tower that shoots what it sees | recipe with `pursue: false`; ranged mechanic as above |
-| A stationary melee defender | RON only (`pursue: false`) |
+| A slowing spell | RON only: a spell in `spells` targeting enemies with an effect on `MoveSpeed` |
+| A stationary tower that shoots what it sees | recipe with `pursue: None`; ranged mechanic as above |
+| A stationary melee defender | RON only (`pursue: None`) |
 | A defender that also harvests | RON or composition only: harvesting leaves non-crop targets alone |
 
 ## Tests
@@ -296,16 +319,21 @@ rules ported from today. New cases:
 - timer: active filter; `Pause`, `Reset` and `Continue` when idle; once vs repeating; `TimerFinished` count.
 - stat: multipliers multiply; a modifier expires with its lifetime; same key refreshes; modifiers die with their
   target.
-- targeting: a despawned target removes `Target`; choosing a target does not move the agent.
+- targeting: a despawned target removes `Target`; choosing a target does not move the agent; a `Distracted` agent
+  chooses nothing.
 - movement: pursuit wins over `MoveTo`; path and home fallbacks.
 - melee: cooldown only advances in reach; no damage when out of reach at the finish tick.
-- flee drops the target and wins over steering; the guard leash holds after movement.
-- harvesters do not share a target, even when choosing in the same pass; two finishing on the same tick collect
-  once; a crop ripening this tick is harvested this tick; harvest resets growth and removes `Ripe`.
+- flee drops the target and wins over steering; the guard leash holds after movement; a fleeing rabbit leaves
+  the crop to another rabbit.
+- a `Distracted` harvester chooses no crop; harvesters do not share a target, even when choosing in the same pass;
+  two finishing on the same tick collect once; a crop ripening this tick is harvested this tick; harvest resets
+  growth and removes `Ripe`.
 - stat: removing one of two modifiers keeps the other.
 - farmer: busy rule; a walk order cancels a pending harvest; harvested items go to the farmer's inventory; eating
   applies the effect; seeds are items.
 - trade: selling to the peddler entity.
+- spells: a spell key that is not a letter and a multiplier above 100 are field-named level errors; a second
+  `TimerPlugin` for the same timer type panics.
 - Every existing test keeps its meaning.
 
 ## References

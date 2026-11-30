@@ -155,29 +155,6 @@ struct UnvalidatedLevelDefinition {
     crops: BTreeMap<String, CropRecipe>,
 }
 
-/// The level definition being played.
-#[derive(Resource, Debug)]
-struct CurrentLevel(Handle<LevelDefinition>);
-
-/// The sections of the running level that name recipes.
-#[derive(SystemParam)]
-struct RunningLevel<'w> {
-    waves: Option<Res<'w, WaveScript>>,
-    seed: Option<Res<'w, SeedConfig>>,
-    trade: Option<Res<'w, PeddlerTrade>>,
-}
-
-impl RunningLevel<'_> {
-    /// The first recipe the running level uses that `recipes` lacks.
-    fn missing_recipe(&self, recipes: &Recipes) -> Option<String> {
-        let (Some(waves), Some(seed), Some(trade)) = (&self.waves, &self.seed, &self.trade) else {
-            return None;
-        };
-
-        LevelDefinition::missing_recipe(recipes, waves, seed, &trade.0)
-    }
-}
-
 impl TryFrom<UnvalidatedLevelDefinition> for LevelDefinition {
     type Error = LevelError;
 
@@ -202,6 +179,29 @@ impl TryFrom<UnvalidatedLevelDefinition> for LevelDefinition {
         level.validate()?;
 
         Ok(level)
+    }
+}
+
+/// The level definition being played.
+#[derive(Resource, Debug)]
+struct CurrentLevel(Handle<LevelDefinition>);
+
+/// The sections of the running level that name recipes.
+#[derive(SystemParam)]
+struct RunningLevel<'w> {
+    waves: Option<Res<'w, WaveScript>>,
+    seed: Option<Res<'w, SeedConfig>>,
+    trade: Option<Res<'w, PeddlerTrade>>,
+}
+
+impl RunningLevel<'_> {
+    /// The first recipe the running level uses that `recipes` lacks.
+    fn missing_recipe(&self, recipes: &Recipes) -> Option<String> {
+        let (Some(waves), Some(seed), Some(trade)) = (&self.waves, &self.seed, &self.trade) else {
+            return None;
+        };
+
+        LevelDefinition::missing_recipe(recipes, waves, seed, &trade.0)
     }
 }
 
@@ -398,7 +398,7 @@ mod tests {
 
     #[test]
     fn bad_effect_multiplier_is_rejected() {
-        for value in ["-1.0", "0.0", "NaN", "inf"] {
+        for value in ["-1.0", "0.0", "NaN", "inf", "1000.0"] {
             let invalid = PROTOTYPE_LEVEL.replace(
                 "effect: (stat: GrowthRate, multiplier: 3.0",
                 &format!("effect: (stat: GrowthRate, multiplier: {value}"),
@@ -409,6 +409,13 @@ mod tests {
                 "{value} should be rejected"
             );
         }
+    }
+
+    #[test]
+    fn spell_key_must_be_a_letter() {
+        let invalid = PROTOTYPE_LEVEL.replace("key: 'G'", "key: '1'");
+
+        assert!(error(&invalid).contains("spells.growth_boost.key"));
     }
 
     #[test]
@@ -424,6 +431,13 @@ mod tests {
             assert!(error(&negative).contains(&format!("{field} must not be negative")));
             assert!(parse(&zero).is_ok(), "{field} may be zero");
         }
+    }
+
+    #[test]
+    fn negative_pursue_distance_is_rejected() {
+        let invalid = PROTOTYPE_LEVEL.replacen("pursue: Some(0.65)", "pursue: Some(-1.0)", 1);
+
+        assert!(error(&invalid).contains("enemies.green_ant.pursue must not be negative"));
     }
 
     #[test]

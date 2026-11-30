@@ -39,15 +39,18 @@
         flee_radius: 3.0,
         flee_from: Only(["enemy"]),
     ),
-    spells: (
-        // `G`: crops around the farmer grow faster for a while.
-        growth_boost: (
+    // Spells by id: the key casting it, and an effect on the tagged entities around the farmer.
+    spells: {
+        // Crops around the farmer grow faster for a while.
+        "growth_boost": (
+            key: 'G',
             mana_cost: 4.0,
             cast_time: "1500ms",
             radius: 3.5,
+            targets: Only(["crop"]),
             effect: (stat: GrowthRate, multiplier: 3.0, duration: "15s"),
         ),
-    ),
+    },
     // Gold per item. The peddler buys harvested crops and sells defenders; `K` offers the first one.
     trade: (
         buys: {"tomato": 5},
@@ -68,8 +71,8 @@
             sight: 3.0,
             targets: Only(["crop", "crystal"]),
             movement: FollowPath,
-            // Walks up to its target; `false` makes a stationary agent.
-            pursue: true,
+            // Stops this far from its target when walking up to it; `None` makes a stationary agent.
+            pursue: Some(0.65),
             melee: Some((damage: 1.0, range: 0.65, interval: "1500ms")),
             visual: (shape: Sphere(radius: 0.35), color: (0.1, 0.48, 0.16)),
         ),
@@ -82,7 +85,7 @@
             sight: 3.0,
             targets: Only(["enemy"]),
             movement: Guard,
-            pursue: true,
+            pursue: Some(0.7),
             melee: Some((damage: 1.0, range: 0.7, interval: "1s")),
             visual: (shape: Capsule(radius: 0.3, length: 0.6), color: (0.86, 0.68, 0.28)),
         ),

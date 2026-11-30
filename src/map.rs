@@ -36,6 +36,25 @@ pub struct MapLayout {
     pub rabbit_home: Vec2,
 }
 
+impl Validate for MapLayout {
+    fn validate(&self, field: &str) -> Result<(), LevelError> {
+        self.crystal_health
+            .positive(&format!("{field}.crystal_health"))?;
+
+        for (index, waypoint) in self.path.waypoints().iter().enumerate() {
+            waypoint.finite(&format!("{field}.path[{index}]"))?;
+        }
+
+        for (index, plot) in self.plots.iter().enumerate() {
+            plot.finite(&format!("{field}.plots[{index}]"))?;
+        }
+
+        self.peddler.finite(&format!("{field}.peddler"))?;
+        self.farmer_start.finite(&format!("{field}.farmer_start"))?;
+        self.rabbit_home.finite(&format!("{field}.rabbit_home"))
+    }
+}
+
 /// The route enemies walk, from the spawner to the crystal. Always has at least two waypoints.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(try_from = "Vec<Vec2>")]
@@ -110,25 +129,6 @@ pub struct Peddler;
 /// What the peddler of the running level buys and sells, copied from the level.
 #[derive(Resource, Debug, Clone, Default)]
 pub struct PeddlerTrade(pub Trade);
-
-impl Validate for MapLayout {
-    fn validate(&self, field: &str) -> Result<(), LevelError> {
-        self.crystal_health
-            .positive(&format!("{field}.crystal_health"))?;
-
-        for (index, waypoint) in self.path.waypoints().iter().enumerate() {
-            waypoint.finite(&format!("{field}.path[{index}]"))?;
-        }
-
-        for (index, plot) in self.plots.iter().enumerate() {
-            plot.finite(&format!("{field}.plots[{index}]"))?;
-        }
-
-        self.peddler.finite(&format!("{field}.peddler"))?;
-        self.farmer_start.finite(&format!("{field}.farmer_start"))?;
-        self.rabbit_home.finite(&format!("{field}.rabbit_home"))
-    }
-}
 
 /// Spawns the map when a level starts.
 pub struct MapPlugin;

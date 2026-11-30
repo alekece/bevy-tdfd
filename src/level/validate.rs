@@ -10,7 +10,7 @@ use bevy::prelude::*;
 use thiserror::Error;
 
 /// Why a level definition is invalid. Each variant names the offending field.
-#[derive(Error, Debug, Clone, PartialEq, Eq)]
+#[derive(Error, Debug, Clone, PartialEq)]
 pub enum LevelError {
     #[error("{field} must be a finite number")]
     NotFinite { field: String },
@@ -18,6 +18,10 @@ pub enum LevelError {
     NotPositive { field: String },
     #[error("{field} must not be negative")]
     Negative { field: String },
+    #[error("{field} must be at most {max}")]
+    TooLarge { field: String, max: f32 },
+    #[error("{field} is {key:?}; a key must be a letter from A to Z")]
+    NotALetterKey { field: String, key: char },
     #[error("{field} names {id:?}, which is not in {section}")]
     UnknownRecipe {
         field: String,

@@ -1,15 +1,16 @@
-//! Fleeing: running away from dangerous entities.
+//! Distracted: running away from dangerous entities.
 //!
 //! Owns [`Flee`]. In [`Phase::Override`], after targets and fallback destinations were chosen, an
 //! agent with a matching entity closer than its radius drops its `Target` and takes a `MoveTo` away
-//! from the danger, clamped to movement's `Bounds`. Once safe, it drops that destination so its
-//! other behaviours take over again on the next tick.
+//! from the danger, clamped to movement's `Bounds`, and is targeting's `Distracted` so no behaviour
+//! picks a target for it. Once safe, it drops that destination and the marker so its other
+//! behaviours take over again on the next tick.
 
 use bevy::prelude::*;
 
 use crate::mechanics::Phase;
 use crate::mechanics::movement::{Bounds, MoveTo};
-use crate::mechanics::targeting::{Tags, Target, Targets};
+use crate::mechanics::targeting::{Distracted, Tags, Target, Targets};
 
 /// Runs from entities matching `from` closer than `radius`.
 #[derive(Component, Debug, Clone, PartialEq)]
@@ -19,11 +20,6 @@ pub struct Flee {
     /// How close a danger must be to flee from it, and how far the agent runs, in world units.
     pub radius: f32,
 }
-
-/// The agent is running from a danger; its `MoveTo` leads away from it.
-#[derive(Component, Debug)]
-#[component(storage = "SparseSet")]
-pub struct Fleeing;
 
 /// Makes agents with [`Flee`] run from danger.
 pub struct FleePlugin;
@@ -37,10 +33,10 @@ impl Plugin for FleePlugin {
 fn flee(
     mut commands: Commands,
     bounds: Res<Bounds>,
-    agents: Query<(Entity, &Transform, &Flee, Has<Fleeing>)>,
+    agents: Query<(Entity, &Transform, &Flee, Has<Distracted>)>,
     dangers: Query<(Entity, &Tags, &Transform)>,
 ) {
-    for (agent, transform, flee, fleeing) in &agents {
+    for (agent, transform, flee, distracted) in &agents {
         let position = transform.translation.xz();
         let nearest_danger = dangers
             .iter()
@@ -50,8 +46,8 @@ fn flee(
             .min_by(|a, b| a.distance(position).total_cmp(&b.distance(position)));
 
         let Some(danger) = nearest_danger else {
-            if fleeing {
-                commands.entity(agent).remove::<(Fleeing, MoveTo)>();
+            if distracted {
+                commands.entity(agent).remove::<(Distracted, MoveTo)>();
             }
 
             continue;
@@ -59,10 +55,10 @@ fn flee(
 
         let away = (position - danger).normalize_or(Vec2::X);
 
-        commands
-            .entity(agent)
-            .remove::<Target>()
-            .insert((Fleeing, MoveTo(bounds.clamp(position + away * flee.radius))));
+        commands.entity(agent).remove::<Target>().insert((
+            Distracted,
+            MoveTo(bounds.clamp(position + away * flee.radius)),
+        ));
     }
 }
 

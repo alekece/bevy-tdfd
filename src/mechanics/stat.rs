@@ -37,6 +37,11 @@ impl<S: Send + Sync + 'static> Stat<S> {
     pub fn value(&self) -> f32 {
         self.value
     }
+
+    /// Sets the value to the base times every factor of the live multipliers.
+    pub fn recompute(&mut self, factors: impl Iterator<Item = f32>) {
+        self.value = self.base * factors.product::<f32>();
+    }
 }
 
 /// Marks a modifier entity as changing the stats of the target entity.
@@ -100,44 +105,46 @@ impl Plugin for ModifierPlugin {
     }
 }
 
-/// Recomputes the stat of the entity `modifier` points at, leaving out `departing`. It reads the
-/// modifiers' own `ModifierOf` instead of the target's [`Modifiers`], which Bevy updates later.
-fn recompute<S: Send + Sync + 'static>(
-    modifier: Entity,
-    departing: Option<Entity>,
-    modifiers: &Query<(Entity, &ModifierOf, &Multiplier<S>)>,
-    stats: &mut Query<&mut Stat<S>>,
+fn add_multiplier<S: Send + Sync + 'static>(
+    added: On<Add<Multiplier<S>>>,
+    modifiers: Query<(Entity, &ModifierOf, &Multiplier<S>)>,
+    mut stats: Query<&mut Stat<S>>,
 ) {
-    let Ok((_, &ModifierOf(target), _)) = modifiers.get(modifier) else {
+    let Ok((_, &ModifierOf(target), _)) = modifiers.get(added.entity) else {
         return;
     };
     let Ok(mut stat) = stats.get_mut(target) else {
         return;
     };
 
-    let product = modifiers
-        .iter()
-        .filter(|&(entity, source, _)| source.0 == target && Some(entity) != departing)
-        .map(|(_, _, multiplier)| multiplier.factor)
-        .product::<f32>();
-
-    stat.value = stat.base * product;
+    stat.recompute(
+        modifiers
+            .iter()
+            .filter(|(_, source, _)| source.0 == target)
+            .map(|(_, _, multiplier)| multiplier.factor),
+    );
 }
 
-fn add_multiplier<S: Send + Sync + 'static>(
-    added: On<Add<Multiplier<S>>>,
-    modifiers: Query<(Entity, &ModifierOf, &Multiplier<S>)>,
-    mut stats: Query<&mut Stat<S>>,
-) {
-    recompute(added.entity, None, &modifiers, &mut stats);
-}
-
+/// Runs before the multiplier is removed, so the departing modifier is left out by hand. It reads
+/// the modifiers' own `ModifierOf` instead of the target's [`Modifiers`], which Bevy updates later.
 fn remove_multiplier<S: Send + Sync + 'static>(
     removed: On<Remove<Multiplier<S>>>,
     modifiers: Query<(Entity, &ModifierOf, &Multiplier<S>)>,
     mut stats: Query<&mut Stat<S>>,
 ) {
-    recompute(removed.entity, Some(removed.entity), &modifiers, &mut stats);
+    let Ok((_, &ModifierOf(target), _)) = modifiers.get(removed.entity) else {
+        return;
+    };
+    let Ok(mut stat) = stats.get_mut(target) else {
+        return;
+    };
+
+    stat.recompute(
+        modifiers
+            .iter()
+            .filter(|&(entity, source, _)| source.0 == target && entity != removed.entity)
+            .map(|(_, _, multiplier)| multiplier.factor),
+    );
 }
 
 fn replace_same_key(

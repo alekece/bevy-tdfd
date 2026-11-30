@@ -1,56 +1,107 @@
 //! Spells the farmer casts with mana.
 //!
-//! Owns the [`SpellsConfig`] section of the level and casting. `G` ([`CastGrowthBoost`]) starts
-//! casting Growth Boost if the farmer has the mana and is not [`Busy`]: pending orders are cancelled
-//! and the farmer is busy while the [`Casting`] timer runs. When it finishes, in [`Phase::React`],
-//! the mana is spent and the spell's [`Effect`] is applied to every crop within its radius of the
-//! farmer.
+//! Owns the [`SpellsConfig`] section of the level and casting. Each spell is data: its key, mana
+//! cost, cast time, radius, the [`Targets`] it affects and the [`Effect`] it applies. Pressing a
+//! spell's key triggers [`Cast`], which starts casting if the farmer has the mana and is not
+//! [`Busy`]: pending orders are cancelled and the farmer is busy while the [`Casting`] timer runs.
+//! When it finishes, in [`Phase::React`], the mana is spent and the effect is applied to every
+//! matching tagged entity within the radius of the farmer; recasting refreshes it.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use bevy::prelude::*;
 use serde::Deserialize;
 
-use crate::content::{Crop, Effect};
+use crate::content::Effect;
 use crate::farmer::{Busy, CancelOrders, Farmer};
 use crate::game::GameSet;
 use crate::level::validate::{LevelError, LevelValue, Validate};
 use crate::mechanics::Phase;
 use crate::mechanics::mana::Mana;
+use crate::mechanics::targeting::{Tags, Targets};
 use crate::mechanics::timer::{TimerFinished, TimerPlugin};
 
-const GROWTH_BOOST: &str = "growth_boost";
-
-/// Spell values of a level.
+/// Spells of a level, by id.
 #[derive(Resource, Debug, Clone, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SpellsConfig {
-    /// Crops around the farmer grow faster for a while.
-    pub growth_boost: Spell,
-}
+#[serde(transparent)]
+pub struct SpellsConfig(pub BTreeMap<String, Spell>);
 
 impl Validate for SpellsConfig {
     fn validate(&self, field: &str) -> Result<(), LevelError> {
-        self.growth_boost
-            .validate(&format!("{field}.{GROWTH_BOOST}"))
+        self.0
+            .iter()
+            .try_for_each(|(id, spell)| spell.validate(&format!("{field}.{id}")))
     }
 }
 
-/// A spell applying an effect to the crops around the farmer.
+/// A spell applying an effect to the matching entities around the farmer.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Spell {
+    /// Letter key casting the spell.
+    pub key: char,
     pub mana_cost: f32,
     #[serde(with = "humantime_serde")]
     pub cast_time: Duration,
     /// Radius of the affected area around the farmer, in world units.
     pub radius: f32,
+    /// Which tagged entities the effect applies to.
+    pub targets: Targets,
     pub effect: Effect,
+}
+
+impl Spell {
+    /// The keyboard key casting the spell, if [`Spell::key`] is a letter.
+    pub fn key_code(&self) -> Option<KeyCode> {
+        const LETTERS: [KeyCode; 26] = [
+            KeyCode::KeyA,
+            KeyCode::KeyB,
+            KeyCode::KeyC,
+            KeyCode::KeyD,
+            KeyCode::KeyE,
+            KeyCode::KeyF,
+            KeyCode::KeyG,
+            KeyCode::KeyH,
+            KeyCode::KeyI,
+            KeyCode::KeyJ,
+            KeyCode::KeyK,
+            KeyCode::KeyL,
+            KeyCode::KeyM,
+            KeyCode::KeyN,
+            KeyCode::KeyO,
+            KeyCode::KeyP,
+            KeyCode::KeyQ,
+            KeyCode::KeyR,
+            KeyCode::KeyS,
+            KeyCode::KeyT,
+            KeyCode::KeyU,
+            KeyCode::KeyV,
+            KeyCode::KeyW,
+            KeyCode::KeyX,
+            KeyCode::KeyY,
+            KeyCode::KeyZ,
+        ];
+
+        let letter = self.key.to_ascii_uppercase();
+
+        letter
+            .is_ascii_uppercase()
+            .then(|| LETTERS[usize::from(letter as u8 - b'A')])
+    }
 }
 
 impl Validate for Spell {
     fn validate(&self, field: &str) -> Result<(), LevelError> {
+        if self.key_code().is_none() {
+            return Err(LevelError::NotALetterKey {
+                field: format!("{field}.key"),
+                key: self.key,
+            });
+        }
+
         self.mana_cost.non_negative(&format!("{field}.mana_cost"))?;
+        self.cast_time.positive(&format!("{field}.cast_time"))?;
         self.radius.positive(&format!("{field}.radius"))?;
         self.effect.validate(&format!("{field}.effect"))
     }
@@ -62,14 +113,17 @@ impl Validate for Spell {
 pub struct Casting {
     #[deref]
     timer: Timer,
+    /// Id of the spell, which keys its effect so recasting refreshes it instead of stacking.
+    id: String,
+    /// The spell as it was when casting started.
     spell: Spell,
-    /// Recasting a spell with the same key refreshes its effect instead of stacking it.
-    key: &'static str,
 }
 
-/// The farmer casts Growth Boost.
-#[derive(Event, Debug)]
-pub struct CastGrowthBoost;
+/// The farmer casts the spell with id `spell`.
+#[derive(Event, Debug, Clone)]
+pub struct Cast {
+    pub spell: String,
+}
 
 /// Casts the farmer's spells.
 pub struct SpellsPlugin;
@@ -77,30 +131,45 @@ pub struct SpellsPlugin;
 impl Plugin for SpellsPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(TimerPlugin::<Casting>::default())
-            .add_observer(cast_growth_boost)
-            .add_systems(Update, request_growth_boost.in_set(GameSet::Input))
+            .add_observer(cast)
+            .add_systems(Update, request_cast.in_set(GameSet::Input))
             .add_systems(FixedUpdate, finish_casting.in_set(Phase::React));
     }
 }
 
-/// `G`: cast Growth Boost around the farmer.
-fn request_growth_boost(mut commands: Commands, keys: Res<ButtonInput<KeyCode>>) {
-    if keys.just_pressed(KeyCode::KeyG) {
-        commands.trigger(CastGrowthBoost);
+/// A spell's key: cast it.
+fn request_cast(
+    mut commands: Commands,
+    keys: Res<ButtonInput<KeyCode>>,
+    config: Option<Res<SpellsConfig>>,
+) {
+    let Some(config) = config else {
+        return;
+    };
+
+    for (id, spell) in &config.0 {
+        if spell.key_code().is_some_and(|key| keys.just_pressed(key)) {
+            commands.trigger(Cast { spell: id.clone() });
+        }
     }
 }
 
-fn cast_growth_boost(
-    _: On<CastGrowthBoost>,
+fn cast(
+    cast: On<Cast>,
     mut commands: Commands,
     config: Res<SpellsConfig>,
     farmer: Single<(Entity, &Mana, Has<Busy>), With<Farmer>>,
 ) {
     let (farmer, mana, busy) = *farmer;
-    let spell = &config.growth_boost;
+
+    let Some(spell) = config.0.get(&cast.spell) else {
+        warn!("Unknown spell {:?}", cast.spell);
+
+        return;
+    };
 
     if !mana.can_spend(spell.mana_cost) {
-        info!("Not enough mana for Growth Boost");
+        info!("Not enough mana for {}", cast.spell);
 
         return;
     }
@@ -115,8 +184,8 @@ fn cast_growth_boost(
         Busy,
         Casting {
             timer: Timer::new(spell.cast_time, TimerMode::Once),
+            id: cast.spell.clone(),
             spell: spell.clone(),
-            key: GROWTH_BOOST,
         },
     ));
 }
@@ -125,7 +194,7 @@ fn finish_casting(
     mut commands: Commands,
     mut finished: MessageReader<TimerFinished<Casting>>,
     mut casters: Query<(&Casting, &Transform, &mut Mana)>,
-    crops: Query<(Entity, &Transform), With<Crop>>,
+    tagged: Query<(Entity, &Transform, &Tags)>,
 ) {
     for cast in finished.read() {
         let Ok((casting, transform, mut mana)) = casters.get_mut(cast.entity) else {
@@ -139,10 +208,13 @@ fn finish_casting(
         }
 
         let position = transform.translation.xz();
+        let key = format!("spell:{}", casting.id);
 
-        for (crop, crop_transform) in &crops {
-            if crop_transform.translation.xz().distance(position) <= casting.spell.radius {
-                casting.spell.effect.apply(&mut commands, crop, casting.key);
+        for (target, target_transform, tags) in &tagged {
+            if casting.spell.targets.matches(tags)
+                && target_transform.translation.xz().distance(position) <= casting.spell.radius
+            {
+                casting.spell.effect.apply(&mut commands, target, &key);
             }
         }
     }
@@ -151,17 +223,23 @@ fn finish_casting(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::farmer::testing::{Farm, FarmApp, PLOT_A, PLOT_B, SECOND};
+    use crate::farmer::testing::{Farm, FarmApp, GROWTH_BOOST, PLOT_A, PLOT_B, SECOND};
     use crate::mechanics::growth::GrowthRate;
     use crate::mechanics::stat::Stat;
     use crate::testing::TestApp;
+
+    fn growth_boost() -> Cast {
+        Cast {
+            spell: GROWTH_BOOST.to_owned(),
+        }
+    }
 
     fn growth_rate(app: &App, crop: Entity) -> f32 {
         app.world().get::<Stat<GrowthRate>>(crop).unwrap().value()
     }
 
     fn cast(app: &mut App) {
-        app.world_mut().trigger(CastGrowthBoost);
+        app.world_mut().trigger(growth_boost());
         app.advance_by(2 * SECOND);
     }
 
@@ -202,13 +280,13 @@ mod tests {
 
         // Past the planting order the level starts with.
         app.advance_by(2 * SECOND);
-        app.world_mut().trigger(CastGrowthBoost);
+        app.world_mut().trigger(growth_boost());
         app.world_mut().flush();
         assert!(app.world().get::<Busy>(farmer).is_some());
 
         // A second cast is refused instead of restarting the first one.
         app.advance_by(SECOND / 2);
-        app.world_mut().trigger(CastGrowthBoost);
+        app.world_mut().trigger(growth_boost());
         app.order_at(PLOT_B);
         app.advance_by(SECOND * 3 / 5);
         assert!(app.world().get::<Busy>(farmer).is_none());

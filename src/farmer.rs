@@ -285,6 +285,7 @@ fn order_at(
     }
 
     let mut farmer = commands.entity(farmer);
+
     farmer.cancel_orders();
 
     let clicked_plot = plots
@@ -344,7 +345,7 @@ fn eat(
     };
 
     inventory.take(&item);
-    effect.apply(&mut commands, farmer, "eat");
+    effect.apply(&mut commands, farmer, &format!("eat:{item}"));
 }
 
 fn busy_while_harvesting(
@@ -437,9 +438,9 @@ pub mod testing {
     use std::collections::BTreeMap;
 
     use super::*;
-    use crate::content::Effect;
     use crate::content::effect::StatKind;
     use crate::content::testing::{RecipeApp, crop};
+    use crate::content::{CROP_TAG, Effect};
     use crate::game::StartingResources;
     use crate::map::testing::layout;
     use crate::mechanics::flee::FleePlugin;
@@ -457,6 +458,7 @@ pub mod testing {
     pub const PLOT_B: Vec2 = Vec2::new(6.0, 0.0);
     pub const SECOND: Duration = Duration::from_secs(1);
     pub const SEED: &str = "a_seed";
+    pub const GROWTH_BOOST: &str = "growth_boost";
 
     /// The level sections of the farm, before the level starts.
     pub struct Farm {
@@ -485,18 +487,21 @@ pub mod testing {
                     flee_radius: 3.0,
                     flee_from: Targets::Only(vec!["enemy".to_owned()]),
                 },
-                spells: SpellsConfig {
-                    growth_boost: Spell {
+                spells: SpellsConfig(BTreeMap::from([(
+                    GROWTH_BOOST.to_owned(),
+                    Spell {
+                        key: 'G',
                         mana_cost: 4.0,
                         cast_time: SECOND,
                         radius: 3.0,
+                        targets: Targets::Only(vec![CROP_TAG.to_owned()]),
                         effect: Effect {
                             stat: StatKind::GrowthRate,
                             multiplier: 2.0,
                             duration: Duration::from_secs(60),
                         },
                     },
-                },
+                )])),
                 seeds,
             }
         }

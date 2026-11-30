@@ -231,7 +231,7 @@ pub mod testing {
             sight,
             targets: Targets::Only(targets.iter().map(|tag| (*tag).to_owned()).collect()),
             movement: Roaming::FollowPath,
-            pursue: true,
+            pursue: Some(0.65),
             melee: Some(MeleeRecipe {
                 damage: 1.0,
                 range: 0.65,
@@ -249,7 +249,7 @@ pub mod testing {
             sight: radius,
             targets: Targets::Only(vec![ENEMY_TAG.to_owned()]),
             movement: Roaming::Guard,
-            pursue: true,
+            pursue: Some(0.7),
             melee: Some(MeleeRecipe {
                 damage: 1.0,
                 range: 0.7,

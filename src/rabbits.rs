@@ -119,8 +119,8 @@ fn spawn_rabbits(
 mod tests {
     use super::*;
     use crate::farmer::testing::{Farm, FarmApp, SECOND};
-    use crate::mechanics::targeting::Tags;
-    use crate::testing::TestApp;
+    use crate::mechanics::targeting::{Tags, Target};
+    use crate::testing::{STEP, TestApp};
 
     #[test]
     fn rabbits_harvest_ripe_crops() {
@@ -163,5 +163,43 @@ mod tests {
             .insert(Tags::new(["enemy"]));
         app.advance_by(SECOND);
         assert!(rabbit_position(&mut app).distance(danger) > 1.5);
+    }
+
+    #[test]
+    fn a_fleeing_rabbit_leaves_the_crop_to_another_rabbit() {
+        let mut farm = Farm::new(1);
+        farm.rabbits.count = 2;
+        let mut app = farm.start();
+        let rabbits: Vec<Entity> = app
+            .world_mut()
+            .query_filtered::<Entity, With<FarmerRabbit>>()
+            .iter(app.world())
+            .collect();
+        let fleeing = rabbits[0];
+        app.world_mut()
+            .get_mut::<Transform>(fleeing)
+            .unwrap()
+            .translation = Vec2::new(-8.0, -8.0).on_ground();
+        let danger = app
+            .world_mut()
+            .spawn((
+                Tags::new(["enemy"]),
+                Transform::from_translation(Vec2::new(-8.5, -8.0).on_ground()),
+            ))
+            .id();
+
+        // The danger stays next to the fleeing rabbit, away from the other one, while the crop
+        // ripens and the other rabbit walks to it.
+        for _ in 0..(20 * SECOND).as_micros() / STEP.as_micros() {
+            let position = app.world().get::<Transform>(fleeing).unwrap().translation;
+            app.world_mut()
+                .get_mut::<Transform>(danger)
+                .unwrap()
+                .translation = position - Vec3::X * 0.5;
+            app.update();
+        }
+
+        assert!(app.world().get::<Target>(fleeing).is_none());
+        assert_eq!(app.held("a"), 1);
     }
 }
