@@ -339,7 +339,6 @@ mod tests {
     use crate::recruiting::{BeginPlacement, PlaceDefender, RecruitingPlugin};
     use crate::stage::CursorGround;
     use crate::testing::{STEP, TestApp};
-    use crate::visuals::VisualsPlugin;
     use crate::waves::WaveScript;
 
     fn setup() -> (App, Entity, Entity) {
@@ -528,7 +527,10 @@ mod tests {
     #[test]
     fn recruitment_is_blocked_while_peddler_is_away() {
         let (mut app, seller, trader) = setup();
-        app.add_plugins((VisualsPlugin, RecruitingPlugin))
+        select_two(&mut app);
+        key(&mut app, KeyCode::Enter);
+
+        app.add_plugins(RecruitingPlugin)
             .init_resource::<CursorGround>()
             .insert_resource(Bounds::square(9.5))
             .with_recipes(Recipes {
@@ -540,8 +542,7 @@ mod tests {
             .unwrap()
             .sells
             .insert("guard".into(), 1);
-        select_two(&mut app);
-        key(&mut app, KeyCode::Enter);
+
         app.world_mut().trigger(BeginPlacement);
         assert_eq!(*app.world().resource::<Placement>(), Placement::Idle);
 
