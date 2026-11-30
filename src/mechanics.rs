@@ -7,13 +7,18 @@
 //! other plugins.
 
 pub mod flee;
+pub mod growth;
 pub mod guard;
+pub mod harvest;
 pub mod health;
+pub mod inventory;
+pub mod mana;
 pub mod melee;
 pub mod movement;
 pub mod stat;
 pub mod targeting;
 pub mod timer;
+pub mod trade;
 
 use bevy::app::PluginGroupBuilder;
 use bevy::prelude::*;
