@@ -138,6 +138,8 @@ pub enum LevelStatus {
 pub enum GameSet {
     /// `Update`: turn player input into orders.
     Input,
+    /// `Update`: handle the cargo chooser after field input and before presentation.
+    CargoInput,
     /// `FixedUpdate`, before every [`Phase`]: advance the level clock.
     Clock,
     /// `FixedUpdate`, after every [`Phase`]: check for level completion after damage and deaths.
@@ -157,7 +159,7 @@ impl Plugin for GamePlugin {
             .init_resource::<LevelStatus>()
             .configure_sets(
                 Update,
-                (GameSet::Input, GameSet::Presentation)
+                (GameSet::Input, GameSet::CargoInput, GameSet::Presentation)
                     .chain()
                     .run_if(in_state(GameState::InLevel))
                     .run_if(level_running),

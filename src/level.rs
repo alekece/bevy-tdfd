@@ -22,6 +22,7 @@ use crate::game::{DifficultySettings, GameState, Timeline};
 use crate::level::validate::{LevelError, Validate};
 use crate::map::{MapLayout, PeddlerTrade};
 use crate::mechanics::trade::Trade;
+use crate::peddler::PeddlerConfig;
 use crate::rabbits::RabbitConfig;
 use crate::spells::SpellsConfig;
 use crate::waves::WaveScript;
@@ -39,6 +40,7 @@ pub struct LevelDefinition {
     pub seed: SeedConfig,
     pub rabbits: RabbitConfig,
     pub spells: SpellsConfig,
+    pub peddler: PeddlerConfig,
     /// What the peddler buys and sells.
     pub trade: Trade,
     pub waves: WaveScript,
@@ -78,6 +80,7 @@ impl LevelDefinition {
         commands.insert_resource(self.seed.clone());
         commands.insert_resource(self.rabbits.clone());
         commands.insert_resource(self.spells.clone());
+        commands.insert_resource(self.peddler.clone());
         commands.insert_resource(PeddlerTrade(self.trade.clone()));
         commands.insert_resource(self.waves.clone());
     }
@@ -87,6 +90,7 @@ impl LevelDefinition {
         self.farmer.validate("farmer")?;
         self.rabbits.validate("rabbits")?;
         self.spells.validate("spells")?;
+        self.peddler.validate("peddler")?;
 
         for (section, agents) in [
             ("enemies", &self.recipes.enemies),
@@ -148,6 +152,7 @@ struct UnvalidatedLevelDefinition {
     seed: SeedConfig,
     rabbits: RabbitConfig,
     spells: SpellsConfig,
+    peddler: PeddlerConfig,
     trade: Trade,
     waves: WaveScript,
     enemies: BTreeMap<String, AgentRecipe>,
@@ -167,6 +172,7 @@ impl TryFrom<UnvalidatedLevelDefinition> for LevelDefinition {
             seed: level.seed,
             rabbits: level.rabbits,
             spells: level.spells,
+            peddler: level.peddler,
             trade: level.trade,
             waves: level.waves,
             recipes: Recipes {
@@ -307,6 +313,13 @@ mod tests {
 
     fn error(source: &str) -> String {
         parse(source).unwrap_err().to_string()
+    }
+
+    #[test]
+    fn zero_trip_duration_names_the_field() {
+        let invalid = PROTOTYPE_LEVEL.replace(r#"trip_duration: "10s""#, r#"trip_duration: "0s""#);
+
+        assert!(error(&invalid).contains("peddler.trip_duration"));
     }
 
     #[test]

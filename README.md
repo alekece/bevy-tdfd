@@ -11,6 +11,9 @@ defenders to protect the warp crystal.
 One four-minute level is playable with tomatoes, green ants and Knight Bunnies. The farmer can plant, harvest,
 sell, eat tomatoes and cast Growth Boost. Balance and visuals are still experimental.
 
+To sell, press `S` to pack the peddler's cargo: up/down selects goods, left/right sets the quantity,
+Enter sends, and Esc cancels. Farming continues. Gold arrives on return; hiring is unavailable while he is away.
+
 - Menu: choose a difficulty with the buttons or `1`, `2` and `3`.
 - Level: right-click to walk, plant or harvest; `G` casts Growth Boost, `E` eats, `S` sells, and `K` then
   left-click hires a Knight Bunny.
