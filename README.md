@@ -13,8 +13,7 @@ sell, eat tomatoes and cast Growth Boost. Balance and visuals are still experime
 
 - Menu: choose a difficulty with the buttons or `1`, `2` and `3`.
 - Level: right-click to walk, plant or harvest; `G` casts Growth Boost, `E` eats, `S` sells, and `K` then
-  left-click hires a Knight Bunny. A solid gold ring shows where it can guard; a broken red ring
-  means the spot is blocked. Hover a hired bunny to see its territory again.
+  left-click hires a Knight Bunny.
 - Results: press `R` to return to the menu.
 
 ## Run
@@ -36,6 +35,11 @@ cargo +nightly fmt --all
 cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
 ```
+
+## Guard territory
+
+When placing a Knight Bunny, a solid gold ring marks its territory; a broken red ring means the spot
+is blocked. After hiring, hover the bunny to see its territory around the original post.
 
 ## Documentation
 
