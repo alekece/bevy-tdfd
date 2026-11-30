@@ -13,7 +13,8 @@ sell, eat tomatoes and cast Growth Boost. Balance and visuals are still experime
 
 - Menu: choose a difficulty with the buttons or `1`, `2` and `3`.
 - Level: right-click to walk, plant or harvest; `G` casts Growth Boost, `E` eats, `S` sells, and `K` then
-  left-click hires a Knight Bunny.
+  left-click hires a Knight Bunny. A solid gold ring shows where it can guard; a broken red ring
+  means the spot is blocked. Hover a hired bunny to see its territory again.
 - Results: press `R` to return to the menu.
 
 ## Run
