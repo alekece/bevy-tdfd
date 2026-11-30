@@ -28,6 +28,14 @@ pub struct PeddlerConfig {
     pub trip_duration: Duration,
 }
 
+impl PeddlerConfig {
+    fn outlasts_level(&self, remaining: Duration, step: Duration) -> bool {
+        // Both the return and the outcome happen on fixed ticks, not between them.
+        self.trip_duration.as_nanos().div_ceil(step.as_nanos())
+            > remaining.as_nanos().div_ceil(step.as_nanos())
+    }
+}
+
 impl Validate for PeddlerConfig {
     fn validate(&self, field: &str) -> Result<(), LevelError> {
         self.trip_duration
@@ -127,8 +135,9 @@ impl Plugin for PeddlerPlugin {
 fn field_input_enabled(
     keys: Res<ButtonInput<KeyCode>>,
     chooser: Query<(), With<ShipmentSelection>>,
+    available: Query<(), (With<Peddler>, Without<PeddlerTrip>)>,
 ) -> bool {
-    !keys.just_pressed(KeyCode::KeyS) && chooser.is_empty()
+    chooser.is_empty() && (!keys.just_pressed(KeyCode::KeyS) || available.is_empty())
 }
 
 fn shipment_input(
@@ -147,6 +156,7 @@ fn shipment_input(
     config: Res<PeddlerConfig>,
     clock: Res<LevelClock>,
     timeline: Res<Timeline>,
+    fixed: Res<Time<Fixed>>,
     mut placement: ResMut<Placement>,
 ) {
     let (seller, mut inventory, gold, selection) = farmer.into_inner();
@@ -182,12 +192,14 @@ fn shipment_input(
         return;
     };
 
-    if gold.amount().checked_add(payment).is_none() {
+    if gold.credited(payment).is_none() {
         return;
     }
 
-    if config.trip_duration > timeline.length.saturating_sub(clock.elapsed())
-        && !selection.confirm_late
+    if config.outlasts_level(
+        timeline.length.saturating_sub(clock.elapsed()),
+        fixed.timestep(),
+    ) && !selection.confirm_late
     {
         selection.confirm_late = true;
 
@@ -218,8 +230,10 @@ fn settle_returns(
             continue;
         };
 
-        if let Ok(mut purse) = purses.get_mut(trip.recipient) {
-            purse.deposit(std::mem::take(&mut trip.payment));
+        if let Ok(mut purse) = purses.get_mut(trip.recipient)
+            && let Some(paid) = purse.credited(std::mem::take(&mut trip.payment))
+        {
+            *purse = paid;
         }
 
         commands
@@ -253,6 +267,7 @@ fn show_shipment(
     config: Res<PeddlerConfig>,
     clock: Res<LevelClock>,
     timeline: Res<Timeline>,
+    fixed: Res<Time<Fixed>>,
     panel: Single<(&mut Text, &mut Visibility), With<ShipmentText>>,
 ) {
     let (mut text, mut visibility) = panel.into_inner();
@@ -302,7 +317,7 @@ fn show_shipment(
     } else if cargo.is_empty() {
         label.push_str("Choose a quantity.");
     } else if let Some(payment) = trade.quote_shipment(inventory, &cargo)
-        && gold.amount().checked_add(payment).is_some()
+        && gold.credited(payment).is_some()
     {
         let _ = write!(
             label,
@@ -313,7 +328,10 @@ fn show_shipment(
         label.push_str("Cannot ship this selection. Revise the quantities.");
     }
 
-    if config.trip_duration > timeline.length.saturating_sub(clock.elapsed()) {
+    if config.outlasts_level(
+        timeline.length.saturating_sub(clock.elapsed()),
+        fixed.timestep(),
+    ) {
         label.push_str("\nToo late to return before level end.");
 
         if selection.confirm_late {
@@ -512,9 +530,10 @@ mod tests {
             .init_resource::<WaveScript>();
         app.world_mut().spawn((Crystal, Health::new(1.0)));
         select_two(&mut app);
+        // The authored deadline falls between ticks; the trip still arrives on the outcome tick.
+        let due = app.world().resource::<LevelClock>().elapsed() + STEP * 5;
+        app.world_mut().resource_mut::<Timeline>().length = due - Duration::from_millis(1);
         key(&mut app, KeyCode::Enter);
-        let due = app.world().resource::<LevelClock>().elapsed() + STEP * 4;
-        app.world_mut().resource_mut::<Timeline>().length = due;
         app.advance_by(STEP * 4);
 
         assert_eq!(
@@ -522,6 +541,27 @@ mod tests {
             LevelStatus::Ended(LevelOutcome::Victory)
         );
         assert_eq!(app.world().get::<Gold>(seller).unwrap().amount(), 11);
+    }
+
+    #[test]
+    fn pressing_ship_while_away_does_not_swallow_field_input() {
+        let (mut app, _, _) = setup();
+        select_two(&mut app);
+        key(&mut app, KeyCode::Enter);
+        #[derive(Resource, Default)]
+        struct FieldAction(bool);
+        app.init_resource::<FieldAction>().add_systems(
+            Update,
+            (|keys: Res<ButtonInput<KeyCode>>, mut action: ResMut<FieldAction>| {
+                action.0 = keys.just_pressed(KeyCode::KeyG);
+            })
+            .in_set(GameSet::Input),
+        );
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyG);
+        key(&mut app, KeyCode::KeyS);
+        assert!(app.world().resource::<FieldAction>().0);
     }
 
     #[test]

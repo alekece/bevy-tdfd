@@ -37,9 +37,9 @@ impl Gold {
         true
     }
 
-    /// Credits a payment to this purse.
-    pub fn deposit(&mut self, amount: u32) {
-        self.0 += amount;
+    /// The resulting purse, if it can hold the entire payment.
+    pub fn credited(&self, amount: u32) -> Option<Self> {
+        self.0.checked_add(amount).map(Self)
     }
 }
 
@@ -75,19 +75,25 @@ impl Trade {
 
     /// Removes every item the trader buys from `inventory`. Returns the gold earned.
     pub fn sell_all(&self, inventory: &mut Inventory) -> u32 {
-        let mut earned = 0;
+        let mut proceeds = Gold::default();
+        self.pay_for_all(inventory, &mut proceeds);
 
-        inventory.retain(|item, count| {
-            let Some(price) = self.buys.get(item) else {
-                return true;
-            };
+        proceeds.amount()
+    }
 
-            earned += price * count;
+    fn pay_for_all(&self, inventory: &mut Inventory, purse: &mut Gold) {
+        let cargo = inventory
+            .iter()
+            .filter(|(item, _)| self.buys.contains_key(*item))
+            .map(|(item, count)| (item.to_owned(), count))
+            .collect();
 
-            false
-        });
-
-        earned
+        if let Some(price) = self.quote_shipment(inventory, &cargo)
+            && let Some(paid) = purse.credited(price)
+            && inventory.take_exact(&cargo)
+        {
+            *purse = paid;
+        }
     }
 }
 
@@ -117,7 +123,7 @@ fn sell(sale: On<Sell>, traders: Query<&Trade>, mut sellers: Query<(&mut Invento
         return;
     };
 
-    gold.deposit(trade.sell_all(&mut inventory));
+    trade.pay_for_all(&mut inventory, &mut gold);
 }
 
 #[cfg(test)]
@@ -193,5 +199,20 @@ mod tests {
         assert_eq!(gold.amount(), 3);
         assert!(gold.try_spend(3));
         assert_eq!(gold.amount(), 0);
+    }
+
+    #[test]
+    fn a_full_purse_keeps_its_balance_and_the_unsold_goods() {
+        let mut app = App::headless();
+        app.add_plugins(TradePlugin);
+        let mut inventory = Inventory::default();
+        inventory.add("a", 1);
+        let seller = app.world_mut().spawn((inventory, Gold::new(u32::MAX))).id();
+        let trader = app.world_mut().spawn(trade()).id();
+
+        app.world_mut().trigger(Sell { seller, trader });
+
+        assert_eq!(app.world().get::<Gold>(seller).unwrap().amount(), u32::MAX);
+        assert_eq!(app.world().get::<Inventory>(seller).unwrap().count("a"), 1);
     }
 }
