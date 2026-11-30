@@ -1,6 +1,6 @@
 # Top Dungeon Farmer Defense: game design
 
-Status: proposed revision, 2026-11-30, to the design approved on 2026-11-27. The next three playable
+Status: revision approved 2026-11-30, building on the design approved on 2026-11-27. The next three playable
 steps are listed under [Prototype](#prototype); later ideas are not requirements for those steps.
 
 The approved design is tracked in [#10](https://github.com/alekece/bevy-tdfd/issues/10). The first

@@ -12,8 +12,10 @@ One four-minute level is playable with tomatoes, green ants and Knight Bunnies. 
 sell, eat tomatoes and cast Growth Boost. Balance and visuals are still experimental.
 
 - Menu: choose a difficulty with the buttons or `1`, `2` and `3`.
-- Level: right-click to walk, plant or harvest; `G` casts Growth Boost, `E` eats, `S` sells, and `K` then
+- Level: right-click to walk, plant or harvest; `G` casts Growth Boost, `E` eats, and `K` then
   left-click hires a Knight Bunny.
+- `S` opens peddler cargo. Use up/down to select goods, left/right for quantity, Enter to send, or Esc to cancel.
+  Farming continues. Gold arrives when the cat returns; you cannot hire defenders while he is away.
 - Results: press `R` to return to the menu.
 
 ## Run
