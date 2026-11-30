@@ -4,8 +4,8 @@
 //! [`Harvested`] message. Depends on growth's [`Growth`] and [`Ripe`] and on targeting's [`Target`].
 //!
 //! - [`Phase::Choose`]: an [`AutoHarvest`] harvester without a target, and not targeting's
-//!   [`Distracted`], takes the nearest ripe harvestable no other harvester targets. When a harvestable stops being ripe, harvesters
-//!   targeting it drop it; other targets are left alone.
+//!   [`Distracted`], takes the nearest ripe harvestable no other harvester targets. When a
+//!   harvestable stops being ripe, harvesters targeting it drop it; other targets are left alone.
 //! - [`Phase::Sense`]: [`Harvesting`] while the target is ripe and within reach.
 //! - [`HarvestWork`] advances while harvesting and restarts otherwise.
 //! - [`Phase::React`]: when the work finishes and the target is still ripe, its growth restarts,

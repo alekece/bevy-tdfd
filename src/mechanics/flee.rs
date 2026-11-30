@@ -1,4 +1,4 @@
-//! Distracted: running away from dangerous entities.
+//! Fleeing: running away from dangerous entities.
 //!
 //! Owns [`Flee`]. In [`Phase::Override`], after targets and fallback destinations were chosen, an
 //! agent with a matching entity closer than its radius drops its `Target` and takes a `MoveTo` away
@@ -46,6 +46,8 @@ fn flee(
             .min_by(|a, b| a.distance(position).total_cmp(&b.distance(position)));
 
         let Some(danger) = nearest_danger else {
+            // shortcut: flee is the only writer of `Distracted`, so it removes it when safe; upgrade
+            // to per-writer markers when a second writer (a stun) appears.
             if distracted {
                 commands.entity(agent).remove::<(Distracted, MoveTo)>();
             }

@@ -419,6 +419,33 @@ mod tests {
     }
 
     #[test]
+    fn spell_keys_must_be_free() {
+        let reserved = PROTOTYPE_LEVEL.replace("key: 'G'", "key: 'e'");
+        let second = PROTOTYPE_LEVEL.replace(
+            "        \"growth_boost\": (",
+            "        \"another\": (key: 'G', mana_cost: 1.0, cast_time: \"1s\", radius: 1.0, \
+             targets: Anyone, effect: (stat: MoveSpeed, multiplier: 0.5, duration: \"1s\")),\n        \"growth_boost\": (",
+        );
+
+        assert!(
+            error(&reserved)
+                .contains("spells.growth_boost.key is 'e', which is already used by the game")
+        );
+        assert!(
+            error(&second).contains(
+                "spells.growth_boost.key is 'G', which is already used by spells.another"
+            )
+        );
+    }
+
+    #[test]
+    fn pursue_beyond_melee_range_is_rejected() {
+        let invalid = PROTOTYPE_LEVEL.replacen("pursue: Some(0.65)", "pursue: Some(1.0)", 1);
+
+        assert!(error(&invalid).contains("enemies.green_ant.pursue must be at most 0.65"));
+    }
+
+    #[test]
     fn negative_mana_values_are_rejected_and_zero_is_allowed() {
         for (authored, field) in [
             ("regeneration: 0.25", "farmer.mana.regeneration"),

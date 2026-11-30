@@ -27,11 +27,39 @@ use crate::mechanics::timer::{TimerFinished, TimerPlugin};
 #[serde(transparent)]
 pub struct SpellsConfig(pub BTreeMap<String, Spell>);
 
+impl SpellsConfig {
+    /// Letter keys the game binds to other actions: eat, sell, recruit and restart.
+    const RESERVED_KEYS: [char; 4] = ['E', 'S', 'K', 'R'];
+}
+
 impl Validate for SpellsConfig {
     fn validate(&self, field: &str) -> Result<(), LevelError> {
-        self.0
-            .iter()
-            .try_for_each(|(id, spell)| spell.validate(&format!("{field}.{id}")))
+        let mut used_keys = BTreeMap::new();
+
+        for (id, spell) in &self.0 {
+            let spell_field = format!("{field}.{id}");
+
+            spell.validate(&spell_field)?;
+
+            let key = spell.key.to_ascii_uppercase();
+            let used_by = if Self::RESERVED_KEYS.contains(&key) {
+                Some("the game".to_owned())
+            } else {
+                used_keys.get(&key).map(|other| format!("{field}.{other}"))
+            };
+
+            if let Some(used_by) = used_by {
+                return Err(LevelError::KeyTaken {
+                    field: format!("{spell_field}.key"),
+                    key: spell.key,
+                    used_by,
+                });
+            }
+
+            used_keys.insert(key, id);
+        }
+
+        Ok(())
     }
 }
 

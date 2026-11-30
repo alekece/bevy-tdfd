@@ -143,6 +143,15 @@ impl Validate for AgentRecipe {
             melee.validate(&format!("{field}.melee"))?;
         }
 
+        if let (Some(pursue), Some(melee)) = (self.pursue, &self.melee)
+            && pursue > melee.range
+        {
+            return Err(LevelError::TooLarge {
+                field: format!("{field}.pursue"),
+                max: melee.range,
+            });
+        }
+
         self.visual.validate(&format!("{field}.visual"))
     }
 }

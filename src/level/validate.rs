@@ -22,6 +22,12 @@ pub enum LevelError {
     TooLarge { field: String, max: f32 },
     #[error("{field} is {key:?}; a key must be a letter from A to Z")]
     NotALetterKey { field: String, key: char },
+    #[error("{field} is {key:?}, which is already used by {used_by}")]
+    KeyTaken {
+        field: String,
+        key: char,
+        used_by: String,
+    },
     #[error("{field} names {id:?}, which is not in {section}")]
     UnknownRecipe {
         field: String,

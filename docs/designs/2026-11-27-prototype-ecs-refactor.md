@@ -308,7 +308,7 @@ The implementation is done when each of these needs only the listed changes:
 | A ranged attack | a `ranged` mechanic (timer, projectile with `Lifetime`, `Damage`) + an optional recipe field |
 | A slowing spell | RON only: a spell in `spells` targeting enemies with an effect on `MoveSpeed` |
 | A stationary tower that shoots what it sees | recipe with `pursue: None`; ranged mechanic as above |
-| A stationary melee defender | RON only (`pursue: None`) |
+| A stationary melee defender | RON only (`pursue: None`), sight close to melee range (it keeps a target in sight) |
 | A defender that also harvests | RON or composition only: harvesting leaves non-crop targets alone |
 
 ## Tests
