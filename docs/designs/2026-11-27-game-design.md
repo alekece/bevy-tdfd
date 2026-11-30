@@ -1,6 +1,7 @@
 # Top Dungeon Farmer Defense: game design
 
-Status: approved, 2026-11-27. This is a living document: update it in place when a design decision changes.
+Status: proposed revision, 2026-11-30, to the design approved on 2026-11-27. The next three playable
+steps are listed under [Prototype](#prototype); later ideas are not requirements for those steps.
 
 The approved design is tracked in [#10](https://github.com/alekece/bevy-tdfd/issues/10). The first
 playable prototype is tracked in [#11](https://github.com/alekece/bevy-tdfd/issues/11).
@@ -42,9 +43,9 @@ responding to threats.
 
 ## Core loop
 
-The farmer plants crops → the farmer and the rabbits harvest them → crops go to the inventory → sell them
-to the peddler, eat them, cook them or offer them to the dragon → gold buys defenders, plants, spells and
-equipment → defend the warp crystal from the waves.
+The farmer plants seeds; the farmer and helper rabbits pick the harvest. Keep a tomato to eat, use it for
+seed, or put it in the peddler's shipment. The cat sells the cargo downstairs and pays the farmer on
+return. Gold buys defenders and care for them. Later, cooking and offerings give produce other uses.
 
 ## A level
 
@@ -53,9 +54,11 @@ equipment → defend the warp crystal from the waves.
 - Viewed from above at an angle; the player clicks to select and place.
 - Spawners connect to the **warp crystal** through one or more paths. One path is easy to defend; with
   several, enemies choose a route.
-- **Walls are level terrain**, not purchases. They shape the paths. The map is mostly plant plots and
+- **Walls are level terrain**, not purchases. They shape the paths. The map is mostly planting beds and
   paths.
-- **Plant plots** line the paths.
+- A **planting bed** is a level-authored patch of soil with rows of planting spots, not a single plant.
+  The lane can run alongside a bed or between two beds. The designer places the soil; the player places
+  their crops. The planting grid doesn't restrict where enemies can walk.
 - **Defenders** can be placed anywhere, but their action areas must not overlap. Placement shows whether
   the position is valid. Plants may sit inside a defender's area.
 
@@ -67,9 +70,10 @@ equipment → defend the warp crystal from the waves.
 
 ### Win, loss and score
 
-- The crystal breaks: the level is lost.
-- The whole timeline survived: the level is won. The last stretch leaves time to sell or eat what is left
-  before the results.
+- The crystal breaking is the only defeat. Having no gold, seeds, crops or defenders is not game over;
+  the player can keep playing or choose to retry or quit.
+- In a campaign level, victory comes when the final wave has finished spawning, no enemies remain
+  (including those raiding a bed), and the crystal is standing. The clock forecasts attacks, not victory.
 - A results screen shows a score. Levels can be replayed to beat it, and some are designed around a
   particular strategy.
 
@@ -77,6 +81,11 @@ equipment → defend the warp crystal from the waves.
 
 Each level has a wave script: which enemies, their color tier, their timing, and any Blue Moon nights.
 
+- The first attack is timed by the level, not by a universal midpoint. Give the player time to do
+  something useful: a small level might send enemies in the first minute; another might give one or two
+  minutes to prepare. The script can send groups or a steady trickle, with a final attack in campaign play.
+- Aim for roughly five minutes or more in a normal level. Longer, harder levels can reach ten to fifteen
+  minutes by adding waves and decisions, not by making the farmer wait longer for tomatoes.
 - A **timeline bar** shows the whole level: where the player is now, the coming waves and the Blue Moons.
   The player always sees a Blue Moon coming.
 - Idea to explore: a day and night cycle on the timeline, where some nights are Blue Moons.
@@ -89,7 +98,9 @@ Each level has a wave script: which enemies, their color tier, their timing, and
 - **Color is strength**, rising over time: green → blue → red → purple.
 - They always stop to attack; they never deal damage while walking past.
 - **Behavior is separate from color:**
-  - **Eater:** stops and eats a plant until it is destroyed.
+  - **Eater:** when the ant passes close to a planted bed, it can leave the lane and eat the crops in
+    that bed one at a time, even if only the back row is planted. When the bed is empty it rejoins the
+    path. It can then discover a different bed; it does not raid both sides of the lane at once.
   - **Biter:** stops, bites, then continues toward the crystal.
 - After the plants, they attack the crystal.
 
@@ -98,6 +109,9 @@ Each level has a wave script: which enemies, their color tier, their timing, and
 - A flying family that ignores walls and paths. Same color tiers as ants.
 - Every defender can hit them; their difference is movement, not immunity.
 - Waves can mix ants and locusts.
+
+Defeated enemies can drop goods, not coins. Those goods can go in a peddler shipment and later serve as
+cooking ingredients. Earned gold always comes back with the peddler.
 
 ### Bosses
 
@@ -115,12 +129,19 @@ Farming stays simple; this is not a farming sim.
   regrow.
 - The farmer can also remove a plant to free its plot.
 - The **farmer** plants seeds and can harvest too. Both take his time. **Farmer rabbits** harvest on their
-  own. Harvested crops go to the inventory, not straight to gold.
+  own by default: each claims a distinct ripe crop. Harvested crops go to the inventory, not straight to gold.
+- Turning a harvested tomato into seed consumes that tomato, not the live plant. The administrator's seed
+  market is a second source of seeds. Seed conversion and the market are later steps.
 - A level opens with the farmer busy planting. The first crops ripen soon after and the rabbits start
   harvesting. From there players pick a style: plant and harvest a lot for a big economy, plant just
   enough for a steady loop with the rabbits, or switch between the two and the defense.
-- Farmer rabbits move away from nearby monsters. A rabbit that dies can be recruited again, like a
-  defender.
+- Local danger interrupts harvesting without awarding a crop. Helpers retreat until safe; a distant
+  enemy does not stop work. For the player's farmer the penalty is interrupted work, not knockout or death.
+- **Later, on larger farms:** Ctrl-click or box-select helpers. Right-click a bed to prioritize all its
+  crops, or a plant to prioritize its crop kind in that bed. Finish work already in progress unless
+  threatened. If no matching crop is ripe, safe and unclaimed, work elsewhere. Return when matching work
+  becomes available. Retreat releases the crop claim but not the assignment; deselection also keeps it.
+  Manual dispatch and drawing custom work areas aren't needed for the prototype grid.
 - Plant roles:
   - **Sturdy:** high health, low income.
   - **Profitable:** fragile, high income.
@@ -129,8 +150,8 @@ Farming stays simple; this is not a farming sim.
 - Crops carry effects that follow the source and matter for cooking: tomatoes speed up mana regeneration,
   onions cure poison, rice gives health, potatoes give agility.
 - Crops can also be eaten directly, without cooking. A normal crop gives a **timed** bonus: for example a
-  cherry tomato speeds up mana regeneration for a few minutes. Each crop is a choice between gold now and
-  a boost now.
+  cherry tomato speeds up mana regeneration for a few minutes. Each crop is a choice between a boost now
+  and gold when the shipment returns.
 - Until the farmer's other stats have a use, bonuses only affect mana, movement speed and action speed.
 - A **blessed** crop (see Blue Moon night) gives a **permanent** bonus instead, for example faster mana
   regeneration for good. It is kept only if the level is won, every time the level is won.
@@ -139,8 +160,13 @@ Farming stays simple; this is not a farming sim.
 
 ## Defenders
 
-Animals recruited with gold. Each lives inside its own action area: it stays there, chases the nearest
-enemy, then returns home.
+Animals recruited with gold. Spawn a defender at the center of its territory. Its feet stay inside the
+fixed circle; the reach of its attack is measured from the defender itself and can extend beyond the edge.
+After a fight it can rest or roam from where it stopped instead of always walking back to the center.
+
+Later, quiet defenders can nap or groom; shortly before a wave, an alert stance warns the player.
+Enemies that fight guardians can knock them out instead of removing them permanently. The player can pay
+to wake and heal a downed guardian. Eaters do not have to stop and duel every guard they pass.
 
 - The first level offers only the **Knight Bunny**. Recruit as many as you can afford.
 - New defenders unlock in one of two ways, chosen per defender when designing levels:
@@ -168,14 +194,14 @@ The crystal is unguarded unless the player defends it.
 Always available. They cost no mana and use no spell slot, but they take the farmer's **time**, and his
 time is the main resource of a level: time spent on one action is time not spent planting or harvesting.
 
-- **Plant** seeds on a plot.
+- **Plant** seeds in a free spot in a bed.
 - **Harvest** a ripe crop.
 - **Pet** a defender: the farmer walks to it and pets it for a moment. While petted, it briefly stops
   attacking. Petting before a Blue Moon calms it (see Blue Moon night).
 - **Cook:** pick crops from the inventory, consume them, and give every defender a timed buff. A known
   recipe (for example potato and rice) is stronger and gets recorded once discovered.
 - **Eat** a crop directly, without cooking.
-- **Sell** crops to the peddler and **send him** on a trip.
+- **Ship** selected goods with the peddler and receive the gold when he returns.
 
 ### Spells
 
@@ -194,13 +220,13 @@ Later feature: raises stats such as strength.
 
 ## The lucky peddler cat
 
-In the prototype, the peddler buys crops and sells Knight Bunnies. Trips, returned items, ranks and luck
-are later features.
+The peddler sells the farm's goods on lower floors and recruits Knight Bunnies. The shipment is a
+prototype feature; returned bonus items, bodyguard combat, ranks and luck are later features.
 
-- The peddler buys crops and pays gold immediately.
-- After a sale he leaves on a short trip; bigger sales mean longer trips. While he is away, nothing can be
-  sold. A timer shows when he returns.
-- He returns with items, some unidentified.
+- Handing over goods removes only the chosen cargo from inventory. Starting gold and gold from earlier
+  trips remain in the purse; the expected payment is not spendable until the cat gets back.
+- While he is away he cannot accept more cargo or recruit defenders. A timer shows when he returns.
+- Later he can return with items as well as gold, some unidentified.
 - On the map he follows the farmer and paw-boxes any monster in a small area around him: the farmer's
   little bodyguard. While the peddler is away, the farmer is unprotected.
 - Click the peddler, or use a small menu, to sell and send him away.
@@ -265,9 +291,37 @@ system because it reuses the inventory and unlocks.
 
 ### Prototype
 
-Simple shapes, one path, the crystal, one crop, the farmer planting and harvesting, farmer rabbits, the
-peddler buying crops and recruiting Knight Bunnies (no trips yet), the tomato, Growth Boost, green ants,
-waves, the timeline, win and loss.
+The merged first playable prototype uses simple shapes, single-plant plots, immediate sales and
+permanent guard rings. The next three steps are separate changes, each leaving the game playable:
+
+1. **[One peddler trip](https://github.com/alekece/bevy-tdfd/issues/18).** Press `S` to choose a cargo
+   quantity for each good the peddler buys, then confirm or cancel. With three tomatoes, sending two
+   leaves one available and adds no gold at departure. The HUD shows the agreed payment and time left;
+   the promised amount is paid exactly once on return. An empty or cancelled shipment does nothing.
+   The chooser replaces an unpaid placement preview and takes input without pausing the level. If a
+   selected quantity is no longer available, let the player revise it; don't silently send a smaller cargo.
+   No recruitment can start or finish while the peddler is away.
+   Keep the difficulty's starting resources unchanged. Proposed first balance: a fixed ten seconds of
+   level time, authored in RON. Prices and duration are fixed for the level. This slice keeps the current
+   four-minute level clock: warn before dispatch if the trip would outlast it. Pay trips due on the final
+   tick before resolving the outcome. Unfinished trips end with the level; replay never collects them.
+2. **[Planting beds and automatic harvest](https://github.com/alekece/bevy-tdfd/issues/17).** Author
+   rectangular beds by position and number of rows and columns. Right-click orders the farmer as today:
+   within a bed the preview and planting use the same snapped cell. A crop's footprint is set by its
+   recipe, not its current visual size. Adjacent footprints can touch but never overlap, cross a lane
+   or spill outside the soil. Check again when planting finishes; a rejected order costs no seed.
+   The farmer still starts with an order to plant the first spot. Helpers keep their automatic selection
+   of ripe, unclaimed crops and their existing retreat from nearby enemies; no group orders or new AI.
+3. **[Guard territory shader](https://github.com/alekece/bevy-tdfd/issues/19).** A shared WGSL ground
+   material draws the actual territory while placing a defender. A warm continuous outline means the
+   spot is valid; a broken red outline means placement is blocked. After placement, show a ring only
+   while hovering the defender, still centered on its post even if the defender is elsewhere. Prioritize
+   the preview over hover while placing. Keep the line readable over paths and raised soil. The shader
+   displays the placement verdict; it doesn't decide where a guard fits. Crops may grow inside the ring.
+
+Instant payment would remove the decision of when to send the peddler away. Allowing planting anywhere
+would remove the level designer's choice of where planting is possible. Permanent range rings would
+make it harder to read a busy farm. All three steps work with the existing terrain and placeholder characters.
 
 ### Vertical slice
 
@@ -286,11 +340,15 @@ Player levels, unlocks, the peddler's ranks and luck, balancing, and polish.
 ### Deferred until the core loop is fun
 
 The dragon's administrator services, unidentified items and identification, equipment, hidden unlock
-conditions, peddler trips, and attack spells are not part of the prototype. Revisit them after the core
+conditions, and attack spells are not part of the prototype. Revisit them after the core
 farming-defense loop is playable and enjoyable.
 
 The peddler's ranks and luck are also later progression features. Hidden unlocks, equipment and the
 dragon's services are not required for the first polished level.
+
+A possible post-campaign **Endless Harvest** has no final wave. Increasing pressure and announced
+Blue Moons test how long the crystal survives; score by active survival time. The number of campaign
+levels, procedural generation and unlock timing are not decisions for the prototype.
 
 ## Open questions
 
@@ -299,9 +357,7 @@ Proposals are suggestions, not decisions.
 - **Score.** Two options: a formula counting gold earned (not gold held), the crystal's remaining health
   and the defenders used; or a simple rating from the crystal's health alone (100%: full success,
   50 to 99%: partial success, below 50%: low success).
-- **Gold while the peddler is away.** Proposal: gold stays; growth and harvest timing must avoid dead time.
-- **The peddler's trip length.** Start short and fixed, about 10 seconds, and keep it configurable to
-  find what feels right before making it depend on sale size.
+- **Trip balance.** Playtest the fixed trip duration before deciding whether larger shipments take longer.
 - **Blue Moon warning.** Either a short warning of about 10 to 13 seconds, or only the timeline showing it
   coming. To settle by playtesting.
 - **Action durations.** How long planting, harvesting and petting take sets how hard Blue Moon preparation
