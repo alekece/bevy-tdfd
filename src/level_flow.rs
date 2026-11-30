@@ -11,7 +11,7 @@ use bevy::ui_widgets::{Activate, Button};
 
 use crate::combat::Health;
 use crate::game::{
-    AppState, Difficulty, GameSet, LevelClock, LevelOutcome, LevelStatus, SelectedDifficulty,
+    Difficulty, GameSet, GameState, LevelClock, LevelOutcome, LevelStatus, SelectedDifficulty,
     Timeline,
 };
 use crate::map::Crystal;
@@ -65,17 +65,17 @@ impl Plugin for LevelFlowPlugin {
         app.init_resource::<LevelResults>()
             .add_observer(start_level)
             .add_observer(select_difficulty_button)
-            .add_systems(OnEnter(AppState::Menu), spawn_menu)
+            .add_systems(OnEnter(GameState::Menu), spawn_menu)
             .add_systems(
                 Update,
-                select_difficulty_key.run_if(in_state(AppState::Menu)),
+                select_difficulty_key.run_if(in_state(GameState::Menu)),
             )
-            .add_systems(OnEnter(AppState::InLevel), (reset_result, spawn_timeline))
+            .add_systems(OnEnter(GameState::InLevel), (reset_result, spawn_timeline))
             .add_systems(Update, update_timeline.in_set(GameSet::Presentation))
             .add_systems(FixedUpdate, check_level_end.in_set(GameSet::Outcome))
-            .add_systems(OnEnter(AppState::Results), spawn_results)
-            .add_systems(Update, return_to_menu.run_if(in_state(AppState::Results)));
-        app.add_systems(Update, update_results.run_if(in_state(AppState::Results)));
+            .add_systems(OnEnter(GameState::Results), spawn_results)
+            .add_systems(Update, return_to_menu.run_if(in_state(GameState::Results)));
+        app.add_systems(Update, update_results.run_if(in_state(GameState::Results)));
     }
 }
 
@@ -93,7 +93,7 @@ fn spawn_menu(mut commands: Commands) {
             ..default()
         },
         BackgroundColor(MENU_BACKGROUND),
-        DespawnOnExit(AppState::Menu),
+        DespawnOnExit(GameState::Menu),
         children![
             (
                 Text::new("Top Dungeon Farmer Defense"),
@@ -197,16 +197,16 @@ fn select_difficulty_key(mut commands: Commands, keys: Res<ButtonInput<KeyCode>>
 
 fn start_level(
     event: On<StartLevel>,
-    state: Res<State<AppState>>,
+    state: Res<State<GameState>>,
     mut selected: ResMut<SelectedDifficulty>,
-    mut next_state: ResMut<NextState<AppState>>,
+    mut next_state: ResMut<NextState<GameState>>,
 ) {
-    if *state.get() != AppState::Menu {
+    if *state.get() != GameState::Menu {
         return;
     }
 
     selected.0 = event.difficulty;
-    next_state.set(AppState::InLevel);
+    next_state.set(GameState::InLevel);
 }
 
 fn reset_result(mut result: ResMut<LevelResults>) {
@@ -222,7 +222,7 @@ fn spawn_timeline(mut commands: Commands) {
             top: px(10),
             ..default()
         },
-        DespawnOnExit(AppState::InLevel),
+        DespawnOnExit(GameState::InLevel),
         children![(
             TimelineText,
             Text::default(),
@@ -280,7 +280,7 @@ fn check_level_end(
     crystals: Query<&Health, With<Crystal>>,
     mut status: ResMut<LevelStatus>,
     mut result: ResMut<LevelResults>,
-    mut next_state: ResMut<NextState<AppState>>,
+    mut next_state: ResMut<NextState<GameState>>,
 ) {
     let mut crystal_health = crystals.iter();
 
@@ -303,7 +303,7 @@ fn check_level_end(
 
     *status = LevelStatus::Ended(level_result.outcome);
     result.0 = Some(level_result);
-    next_state.set(AppState::Results);
+    next_state.set(GameState::Results);
 }
 
 fn spawn_results(mut commands: Commands, result: Res<LevelResults>) {
@@ -330,7 +330,7 @@ fn spawn_results(mut commands: Commands, result: Res<LevelResults>) {
             ..default()
         },
         BackgroundColor(MENU_BACKGROUND),
-        DespawnOnExit(AppState::Results),
+        DespawnOnExit(GameState::Results),
         children![
             (
                 Text::new(outcome),
@@ -361,9 +361,9 @@ fn update_results(result: Res<LevelResults>, mut text: Single<&mut Text, With<Re
     }
 }
 
-fn return_to_menu(keys: Res<ButtonInput<KeyCode>>, mut next_state: ResMut<NextState<AppState>>) {
+fn return_to_menu(keys: Res<ButtonInput<KeyCode>>, mut next_state: ResMut<NextState<GameState>>) {
     if keys.just_pressed(KeyCode::KeyR) {
-        next_state.set(AppState::Menu);
+        next_state.set(GameState::Menu);
     }
 }
 
@@ -380,14 +380,12 @@ mod tests {
     use crate::farming::{
         FarmingConfig, FarmingPlugin, GrowthBoost, ManaConfig, RabbitConfig, SeedStock,
     };
-    use crate::game::{
-        AppState, Difficulty, DifficultySettings, SelectedDifficulty, Timeline,
-        testing::{STEP, TestApp},
-    };
+    use crate::game::{Difficulty, DifficultySettings, GameState, SelectedDifficulty, Timeline};
     use crate::map::Crystal;
     use crate::map::testing::layout;
     use crate::stage::CursorGround;
     use crate::targeting::Targets;
+    use crate::testing::{STEP, TestApp};
     use crate::waves::Wave;
 
     fn timeline() -> Timeline {
@@ -406,7 +404,7 @@ mod tests {
     }
 
     fn flow_app() -> App {
-        let mut app = App::headless();
+        let mut app = App::level();
 
         app.add_plugins((CombatPlugin, LevelFlowPlugin))
             .insert_resource(timeline())
@@ -416,13 +414,13 @@ mod tests {
             Health::new(100.0),
             Transform::from_xyz(0.0, 0.0, 0.0),
         ));
-        app.enter(AppState::InLevel);
+        app.enter(GameState::InLevel);
 
         app
     }
 
     fn difficulty_app() -> App {
-        let mut app = App::headless();
+        let mut app = App::level();
         let difficulties = ron::from_str::<DifficultySettings>(
             "(easy: (seeds: 5, gold: 30), normal: (seeds: 3, gold: 15), hard: (seeds: 1, gold: 5))",
         )
@@ -460,7 +458,7 @@ mod tests {
             .insert_resource(timeline())
             .insert_resource(waves())
             .insert_resource(layout)
-            .enter(AppState::Menu);
+            .enter(GameState::Menu);
 
         app
     }
@@ -488,8 +486,8 @@ mod tests {
 
         app.advance_by(Duration::from_secs(4));
         assert_eq!(
-            *app.world().resource::<State<AppState>>().get(),
-            AppState::InLevel
+            *app.world().resource::<State<GameState>>().get(),
+            GameState::InLevel
         );
 
         let crystal = app
@@ -504,8 +502,8 @@ mod tests {
         app.advance_by(Duration::from_secs(1));
 
         assert_eq!(
-            *app.world().resource::<State<AppState>>().get(),
-            AppState::Results
+            *app.world().resource::<State<GameState>>().get(),
+            GameState::Results
         );
         assert_eq!(
             app.world().resource::<LevelResults>().0.unwrap().outcome(),
@@ -560,8 +558,8 @@ mod tests {
         app.advance_by(Duration::from_secs(1));
 
         assert_eq!(
-            *app.world().resource::<State<AppState>>().get(),
-            AppState::Results
+            *app.world().resource::<State<GameState>>().get(),
+            GameState::Results
         );
         assert_eq!(
             app.world().resource::<LevelResults>().0.unwrap().outcome(),

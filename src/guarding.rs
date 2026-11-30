@@ -145,14 +145,14 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::game::AppState;
-    use crate::game::testing::TestApp;
+    use crate::game::GameState;
     use crate::movement::{MovementPlugin, Speed};
+    use crate::testing::TestApp;
 
     fn guarding_app() -> App {
-        let mut app = App::headless();
+        let mut app = App::level();
         app.add_plugins((MovementPlugin, GuardingPlugin))
-            .enter(AppState::InLevel);
+            .enter(GameState::InLevel);
 
         app
     }

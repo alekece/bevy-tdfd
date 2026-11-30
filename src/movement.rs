@@ -173,19 +173,19 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::game::AppState;
-    use crate::game::testing::TestApp;
+    use crate::game::GameState;
+    use crate::testing::TestApp;
 
     #[test]
     fn follower_walks_waypoints_then_idles() {
-        let mut app = App::headless();
+        let mut app = App::level();
         app.add_plugins(MovementPlugin)
             .insert_resource(PathWaypoints(vec![
                 Vec2::ZERO,
                 Vec2::new(2.0, 0.0),
                 Vec2::new(2.0, 2.0),
             ]))
-            .enter(AppState::InLevel);
+            .enter(GameState::InLevel);
         let follower = app
             .world_mut()
             .spawn((

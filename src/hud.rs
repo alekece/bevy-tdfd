@@ -9,7 +9,7 @@ use crate::combat::Health;
 use crate::content::Recipes;
 use crate::economy::{Gold, Inventory};
 use crate::farming::{Farmer, Mana, SeedStock};
-use crate::game::{AppState, GameSet};
+use crate::game::{GameSet, GameState};
 use crate::map::Crystal;
 use crate::recruiting::Placement;
 
@@ -30,7 +30,7 @@ pub struct HudPlugin;
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(AppState::InLevel), spawn_hud)
+        app.add_systems(OnEnter(GameState::InLevel), spawn_hud)
             .add_systems(Update, show_resources.in_set(GameSet::Presentation));
     }
 }
@@ -46,7 +46,7 @@ fn spawn_hud(mut commands: Commands) {
             row_gap: px(4),
             ..default()
         },
-        DespawnOnExit(AppState::InLevel),
+        DespawnOnExit(GameState::InLevel),
         children![
             (
                 ResourcesText,
@@ -129,11 +129,11 @@ fn show_resources(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::game::testing::TestApp;
+    use crate::testing::TestApp;
 
     #[test]
     fn hud_starts_without_conflicting_text_queries() {
-        let mut app = App::headless();
+        let mut app = App::level();
 
         app.add_plugins(HudPlugin)
             .init_resource::<Gold>()
@@ -141,7 +141,7 @@ mod tests {
             .init_resource::<Inventory>()
             .init_resource::<Recipes>()
             .init_resource::<Placement>()
-            .enter(AppState::InLevel);
+            .enter(GameState::InLevel);
         app.update();
     }
 }

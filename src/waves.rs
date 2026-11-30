@@ -10,7 +10,7 @@ use bevy::prelude::*;
 use serde::Deserialize;
 
 use crate::content::{RecipeVisuals, Recipes};
-use crate::game::{AppState, GameSet, LevelClock};
+use crate::game::{GameSet, GameState, LevelClock};
 use crate::map::{MapLayout, Spawner};
 
 /// Distance between enemies of the same wave, in world units.
@@ -58,7 +58,7 @@ impl Plugin for WavesPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<WaveScript>()
             .init_resource::<WaveProgress>()
-            .add_systems(OnEnter(AppState::InLevel), reset_waves)
+            .add_systems(OnEnter(GameState::InLevel), reset_waves)
             .add_systems(FixedUpdate, spawn_due_waves.in_set(GameSet::Spawn));
     }
 }
@@ -108,11 +108,11 @@ mod tests {
     use crate::combat::{CombatPlugin, Health};
     use crate::content::Enemy;
     use crate::content::testing::{RecipeApp, enemy};
-    use crate::game::testing::TestApp;
     use crate::map::testing::layout;
     use crate::map::{MapLayout, MonsterPath};
     use crate::movement::{MovementPlugin, PathWaypoints};
     use crate::targeting::{Tags, TargetingPlugin};
+    use crate::testing::TestApp;
 
     fn wave(seconds: u64, count: u32) -> Wave {
         Wave {
@@ -131,7 +131,7 @@ mod tests {
 
     #[test]
     fn waves_spawn_at_their_time() {
-        let mut app = App::headless();
+        let mut app = App::level();
         app.add_plugins(WavesPlugin)
             .with_recipes(Recipes {
                 enemies: BTreeMap::from([("a".to_owned(), enemy(&["b"], 1.0, 1.0))]),
@@ -139,7 +139,7 @@ mod tests {
             })
             .insert_resource(layout())
             .insert_resource(WaveScript::from(vec![wave(2, 3), wave(1, 2)]))
-            .enter(AppState::InLevel);
+            .enter(GameState::InLevel);
 
         app.advance_by(Duration::from_millis(1500));
         assert_eq!(enemies(&mut app), 2);
@@ -166,7 +166,7 @@ mod tests {
     /// One enemy walking (0, 0) → (10, 0) toward a crystal, attacking crops on the way.
     fn behaviour_app() -> App {
         let waypoints = vec![Vec2::ZERO, Vec2::new(10.0, 0.0)];
-        let mut app = App::headless();
+        let mut app = App::level();
 
         app.add_plugins((WavesPlugin, MovementPlugin, TargetingPlugin, CombatPlugin))
             .with_recipes(Recipes {
@@ -179,7 +179,7 @@ mod tests {
             })
             .insert_resource(PathWaypoints(waypoints))
             .insert_resource(WaveScript::from(vec![wave(0, 1)]))
-            .enter(AppState::InLevel);
+            .enter(GameState::InLevel);
         app.world_mut().spawn((
             crate::map::Crystal,
             Tags(vec!["crystal".to_owned()]),

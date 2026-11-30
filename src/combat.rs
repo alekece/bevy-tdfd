@@ -150,12 +150,13 @@ fn apply_damage(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::game::{AppState, testing::TestApp};
+    use crate::game::GameState;
+    use crate::testing::TestApp;
 
     #[test]
     fn damage_reduces_health_and_lethal_damage_despawns_entity() {
-        let mut app = App::headless();
-        app.add_plugins(CombatPlugin).enter(AppState::InLevel);
+        let mut app = App::level();
+        app.add_plugins(CombatPlugin).enter(GameState::InLevel);
         let target = app.world_mut().spawn(Health::new(10.0)).id();
         assert_eq!(app.world().get::<Health>(target).unwrap().max(), 10.0);
 
@@ -178,8 +179,8 @@ mod tests {
 
     #[test]
     fn melee_timer_only_advances_in_reach() {
-        let mut app = App::headless();
-        app.add_plugins(CombatPlugin).enter(AppState::InLevel);
+        let mut app = App::level();
+        app.add_plugins(CombatPlugin).enter(GameState::InLevel);
         let target = app
             .world_mut()
             .spawn((Health::new(10.0), Transform::from_xyz(5.0, 0.0, 0.0)))

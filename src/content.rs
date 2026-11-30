@@ -14,7 +14,7 @@ use bevy::prelude::*;
 use serde::Deserialize;
 
 use crate::combat::{Health, Melee};
-use crate::game::{AppState, GroundPosition};
+use crate::game::{GameState, GroundPosition};
 use crate::growth::{Growth, GrowthLook, Yield};
 use crate::guarding::Guard;
 use crate::movement::{FollowPath, Intent, Speed};
@@ -142,7 +142,7 @@ impl AgentRecipe {
             Transform::from_translation(
                 position.on_ground() + Vec3::Y * self.visual.shape.height(),
             ),
-            DespawnOnExit(AppState::InLevel),
+            DespawnOnExit(GameState::InLevel),
         ));
 
         match self.movement {
@@ -285,7 +285,7 @@ impl Recipes {
             Transform::from_translation(
                 position.on_ground() + Vec3::Y * recipe.visual.shape.height(),
             ),
-            DespawnOnExit(AppState::InLevel),
+            DespawnOnExit(GameState::InLevel),
         ));
 
         if let Some(look) = visuals.crops.get(id) {
@@ -508,7 +508,7 @@ pub mod testing {
 mod tests {
     use super::testing::{RecipeApp, enemy};
     use super::*;
-    use crate::game::testing::TestApp;
+    use crate::testing::TestApp;
 
     fn recipes() -> Recipes {
         Recipes {
@@ -519,7 +519,7 @@ mod tests {
 
     #[test]
     fn spawned_enemy_has_category_and_id_tags() {
-        let mut app = App::headless();
+        let mut app = App::level();
         app.with_recipes(recipes());
 
         let enemy = app.spawn_enemy("a", Vec2::new(1.0, 2.0));
@@ -540,7 +540,7 @@ mod tests {
 
     #[test]
     fn reload_keeps_live_stats() {
-        let mut app = App::headless();
+        let mut app = App::level();
         app.with_recipes(recipes());
         let veteran = app.spawn_enemy("a", Vec2::ZERO);
 

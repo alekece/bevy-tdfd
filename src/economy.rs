@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use bevy::prelude::*;
 use serde::Deserialize;
 
-use crate::game::{AppState, DifficultySettings, GameSet, SelectedDifficulty};
+use crate::game::{DifficultySettings, GameSet, GameState, SelectedDifficulty};
 
 /// The player's gold.
 #[derive(Resource, Debug, Default)]
@@ -126,7 +126,7 @@ impl Plugin for EconomyPlugin {
             .init_resource::<Inventory>()
             .init_resource::<Trade>()
             .add_observer(sell_all)
-            .add_systems(OnEnter(AppState::InLevel), reset_purse)
+            .add_systems(OnEnter(GameState::InLevel), reset_purse)
             .add_systems(Update, request_sale.in_set(GameSet::Input));
     }
 }
@@ -162,7 +162,7 @@ fn sell_all(
 mod tests {
     use super::*;
     use crate::game::StartingResources;
-    use crate::game::testing::TestApp;
+    use crate::testing::TestApp;
 
     fn trade() -> Trade {
         Trade {
@@ -186,14 +186,14 @@ mod tests {
 
     #[test]
     fn selling_consumes_inventory_and_adds_gold() {
-        let mut app = App::headless();
+        let mut app = App::level();
         app.add_plugins(EconomyPlugin)
             .insert_resource(trade())
             .insert_resource(DifficultySettings::uniform(StartingResources {
                 seeds: 0,
                 gold: 10,
             }))
-            .enter(AppState::InLevel);
+            .enter(GameState::InLevel);
 
         app.world_mut().resource_mut::<Inventory>().add("a", 3);
         app.world_mut().trigger(SellAll);

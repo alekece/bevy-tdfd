@@ -21,7 +21,7 @@ use crate::combat::Health;
 use crate::content::{AgentRecipe, CropRecipe, MeleeRecipe, RecipeStore, Recipes, Rgb, Shape};
 use crate::economy::Trade;
 use crate::farming::FarmingConfig;
-use crate::game::{AppState, DifficultySettings, GroundPosition, Timeline};
+use crate::game::{DifficultySettings, GameState, GroundPosition, Timeline};
 use crate::movement::PathWaypoints;
 use crate::targeting::Tags;
 use crate::waves::WaveScript;
@@ -542,9 +542,9 @@ impl Plugin for MapPlugin {
             .add_systems(Startup, load_level)
             .add_systems(Update, apply_reloaded_level)
             // Copying on exit makes the sections visible to every `OnEnter(InLevel)` system.
-            .add_systems(OnExit(AppState::Menu), apply_level)
-            .add_systems(OnExit(AppState::Results), apply_level)
-            .add_systems(OnEnter(AppState::InLevel), spawn_map);
+            .add_systems(OnExit(GameState::Menu), apply_level)
+            .add_systems(OnExit(GameState::Results), apply_level)
+            .add_systems(OnEnter(GameState::InLevel), spawn_map);
     }
 }
 
@@ -578,8 +578,8 @@ fn apply_reloaded_level(
     mut asset_events: MessageReader<AssetEvent<LevelDefinition>>,
     current_level: Res<CurrentLevel>,
     levels: Res<Assets<LevelDefinition>>,
-    state: Res<State<AppState>>,
-    mut next_state: ResMut<NextState<AppState>>,
+    state: Res<State<GameState>>,
+    mut next_state: ResMut<NextState<GameState>>,
     running: RunningLevel,
     mut store: RecipeStore,
 ) {
@@ -599,16 +599,16 @@ fn apply_reloaded_level(
     };
 
     match state.get() {
-        AppState::Loading => {
+        GameState::Loading => {
             commands.insert_resource(level.difficulties.clone());
             commands.insert_resource(level.timeline.clone());
             commands.insert_resource(level.map.clone());
             commands.insert_resource(level.farming.clone());
             commands.insert_resource(level.trade.clone());
             commands.insert_resource(level.waves.clone());
-            next_state.set(AppState::Menu);
+            next_state.set(GameState::Menu);
         }
-        AppState::InLevel => {
+        GameState::InLevel => {
             if let Some(id) = running.missing_recipe(&level.recipes) {
                 warn!(
                     "The running level still uses recipe {id:?}; new recipes apply when the next \
@@ -618,7 +618,7 @@ fn apply_reloaded_level(
                 return;
             }
         }
-        AppState::Menu | AppState::Results => {}
+        GameState::Menu | GameState::Results => {}
     }
 
     if store.recipes() != &level.recipes {
@@ -647,7 +647,7 @@ fn spawn_map(
             Mesh3d(meshes.add(Cuboid::new(PATH_WIDTH, 0.02, length))),
             MeshMaterial3d(path_material.clone()),
             Transform::from_translation(start.midpoint(end)).looking_at(end, Vec3::Y),
-            DespawnOnExit(AppState::InLevel),
+            DespawnOnExit(GameState::InLevel),
         ));
     }
 
@@ -661,7 +661,7 @@ fn spawn_map(
             Mesh3d(plot_mesh.clone()),
             MeshMaterial3d(plot_material.clone()),
             Transform::from_translation(plot.on_ground()),
-            DespawnOnExit(AppState::InLevel),
+            DespawnOnExit(GameState::InLevel),
         ));
     }
 
@@ -671,7 +671,7 @@ fn spawn_map(
         Mesh3d(meshes.add(Cylinder::new(0.9, 0.1))),
         MeshMaterial3d(materials.add(SPAWNER_COLOR)),
         Transform::from_translation(layout.path.spawner().on_ground()),
-        DespawnOnExit(AppState::InLevel),
+        DespawnOnExit(GameState::InLevel),
     ));
 
     commands.spawn((
@@ -683,7 +683,7 @@ fn spawn_map(
         Transform::from_translation(layout.path.crystal().on_ground() + Vec3::Y)
             .with_rotation(Quat::from_euler(EulerRot::XYZ, 0.6, 0.0, 0.6)),
         Health::new(layout.crystal_health),
-        DespawnOnExit(AppState::InLevel),
+        DespawnOnExit(GameState::InLevel),
     ));
 
     commands.spawn((
@@ -692,7 +692,7 @@ fn spawn_map(
         Mesh3d(meshes.add(Capsule3d::new(0.35, 0.8))),
         MeshMaterial3d(materials.add(PEDDLER_COLOR)),
         Transform::from_translation(layout.peddler.on_ground() + Vec3::Y * 0.75),
-        DespawnOnExit(AppState::InLevel),
+        DespawnOnExit(GameState::InLevel),
     ));
 }
 
@@ -721,7 +721,7 @@ mod tests {
     use crate::content::Roaming;
     use crate::economy::EconomyPlugin;
     use crate::game::Difficulty;
-    use crate::game::testing::TestApp;
+    use crate::testing::TestApp;
     use crate::waves::WavesPlugin;
 
     const PROTOTYPE_LEVEL: &str = include_str!("../assets/data/levels/prototype.level.ron");
@@ -865,7 +865,7 @@ mod tests {
     }
 
     fn level_app() -> (App, Handle<LevelDefinition>) {
-        let mut app = App::headless();
+        let mut app = App::level();
         app.add_plugins((MapPlugin, ContentPlugin, WavesPlugin, EconomyPlugin));
 
         let level = app
@@ -917,8 +917,8 @@ mod tests {
         let (app, _) = level_app();
 
         assert_eq!(
-            *app.world().resource::<State<AppState>>().get(),
-            AppState::Menu
+            *app.world().resource::<State<GameState>>().get(),
+            GameState::Menu
         );
         assert!(
             app.world()
@@ -932,7 +932,7 @@ mod tests {
     #[test]
     fn mid_level_rename_is_deferred() {
         let (mut app, handle) = level_app();
-        app.enter(AppState::InLevel);
+        app.enter(GameState::InLevel);
 
         reload(&mut app, &handle, rename_green_ant);
 
@@ -940,7 +940,7 @@ mod tests {
         assert!(recipes.enemies.contains_key("green_ant"));
         assert!(!recipes.enemies.contains_key("red_ant"));
 
-        app.enter(AppState::Results).enter(AppState::InLevel);
+        app.enter(GameState::Results).enter(GameState::InLevel);
 
         let recipes = app.world().resource::<Recipes>();
         assert!(recipes.enemies.contains_key("red_ant"));
@@ -953,7 +953,7 @@ mod tests {
     #[test]
     fn mid_level_stat_change_applies_to_recipes_only() {
         let (mut app, handle) = level_app();
-        app.enter(AppState::InLevel);
+        app.enter(GameState::InLevel);
 
         reload(&mut app, &handle, |level| {
             level.recipes.enemies.get_mut("green_ant").unwrap().health = 7.0;

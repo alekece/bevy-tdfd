@@ -11,7 +11,7 @@ use bevy::prelude::*;
 
 use crate::content::{RecipeVisuals, Recipes};
 use crate::economy::{Gold, Trade};
-use crate::game::{AppState, GameSet, GroundPosition};
+use crate::game::{GameSet, GameState, GroundPosition};
 use crate::guarding::{AreaRingAssets, Guard};
 use crate::stage::{CursorGround, Field};
 
@@ -87,7 +87,7 @@ impl Plugin for RecruitingPlugin {
             .add_observer(begin_placement)
             .add_observer(place_defender)
             .add_systems(
-                OnEnter(AppState::InLevel),
+                OnEnter(GameState::InLevel),
                 (reset_placement, spawn_placement_preview),
             )
             .add_systems(
@@ -111,7 +111,7 @@ fn spawn_placement_preview(mut commands: Commands, rings: Res<AreaRingAssets>) {
         Mesh3d(rings.mesh.clone()),
         MeshMaterial3d(rings.material.clone()),
         Visibility::Hidden,
-        DespawnOnExit(AppState::InLevel),
+        DespawnOnExit(GameState::InLevel),
     ));
 }
 
@@ -265,16 +265,16 @@ mod tests {
     use crate::combat::{CombatPlugin, Health};
     use crate::content::testing::{RecipeApp, defender};
     use crate::content::{Crop, Defender};
-    use crate::game::testing::TestApp;
     use crate::guarding::GuardingPlugin;
     use crate::map::PlantPlot;
     use crate::movement::MovementPlugin;
     use crate::targeting::{Tags, TargetingPlugin};
+    use crate::testing::TestApp;
 
     const AREA_COLOR: Color = Color::srgba(0.9, 0.8, 0.35, 0.2);
 
     fn recruiting_app(gold: u32) -> App {
-        let mut app = App::headless();
+        let mut app = App::level();
 
         app.add_plugins((
             CombatPlugin,
@@ -293,7 +293,7 @@ mod tests {
             buys: BTreeMap::new(),
             sells: BTreeMap::from([("a".to_owned(), 5)]),
         })
-        .enter(AppState::InLevel);
+        .enter(GameState::InLevel);
 
         app
     }
@@ -454,7 +454,7 @@ mod tests {
         app.world_mut().trigger(BeginPlacement);
         assert_eq!(*app.world().resource::<Placement>(), placing());
 
-        app.enter(AppState::Results).enter(AppState::InLevel);
+        app.enter(GameState::Results).enter(GameState::InLevel);
 
         assert_eq!(*app.world().resource::<Placement>(), Placement::Idle);
     }

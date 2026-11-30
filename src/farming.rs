@@ -17,7 +17,7 @@ use serde::Deserialize;
 
 use crate::content::{Crop, RecipeVisuals, Recipes};
 use crate::economy::Inventory;
-use crate::game::{AppState, DifficultySettings, GameSet, GroundPosition, SelectedDifficulty};
+use crate::game::{DifficultySettings, GameSet, GameState, GroundPosition, SelectedDifficulty};
 use crate::growth::{Boosted, Growth, GrowthSet, Yield};
 use crate::map::{MapLayout, PlantPlot};
 use crate::movement::{Intent, Speed};
@@ -279,7 +279,7 @@ impl Plugin for FarmingPlugin {
         app.init_resource::<SeedStock>()
             .init_resource::<FarmingAssets>()
             .add_observer(eat)
-            .add_systems(OnEnter(AppState::InLevel), start_farm)
+            .add_systems(OnEnter(GameState::InLevel), start_farm)
             .add_systems(
                 Update,
                 (order_farmer, cast_growth_boost, request_eating).in_set(GameSet::Input),
@@ -326,7 +326,7 @@ fn start_farm(
         Mesh3d(assets.farmer_mesh.clone()),
         MeshMaterial3d(assets.farmer_material.clone()),
         Transform::from_translation(layout.farmer_start.on_ground()),
-        DespawnOnExit(AppState::InLevel),
+        DespawnOnExit(GameState::InLevel),
     ));
 
     for index in 0..config.rabbits.count {
@@ -339,7 +339,7 @@ fn start_farm(
             Mesh3d(assets.rabbit_mesh.clone()),
             MeshMaterial3d(assets.rabbit_material.clone()),
             Transform::from_translation(home.on_ground()),
-            DespawnOnExit(AppState::InLevel),
+            DespawnOnExit(GameState::InLevel),
         ));
     }
 }
@@ -697,10 +697,10 @@ mod tests {
     use crate::content::testing::{RecipeApp, crop};
     use crate::economy::EconomyPlugin;
     use crate::game::StartingResources;
-    use crate::game::testing::{STEP, TestApp};
     use crate::growth::GrowthPlugin;
     use crate::map::testing::layout;
     use crate::movement::MovementPlugin;
+    use crate::testing::{STEP, TestApp};
 
     const PLOT_A: Vec2 = Vec2::new(0.0, 0.0);
     const PLOT_B: Vec2 = Vec2::new(6.0, 0.0);
@@ -733,7 +733,7 @@ mod tests {
     }
 
     fn farm_app(config: FarmingConfig, seeds: u32) -> App {
-        let mut app = App::headless();
+        let mut app = App::level();
         let mut layout = layout();
         layout.plots = vec![PLOT_A, PLOT_B];
         layout.farmer_start = PLOT_A;
@@ -757,7 +757,7 @@ mod tests {
                 .spawn((PlantPlot, Transform::from_translation(plot.on_ground())));
         }
 
-        app.enter(AppState::InLevel);
+        app.enter(GameState::InLevel);
 
         app
     }

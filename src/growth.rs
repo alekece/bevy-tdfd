@@ -148,13 +148,13 @@ fn show_growth(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::game::AppState;
-    use crate::game::testing::TestApp;
+    use crate::game::GameState;
+    use crate::testing::TestApp;
 
     #[test]
     fn boost_speeds_up_growth_until_it_expires() {
-        let mut app = App::headless();
-        app.add_plugins(GrowthPlugin).enter(AppState::InLevel);
+        let mut app = App::level();
+        app.add_plugins(GrowthPlugin).enter(GameState::InLevel);
         let plain = app
             .world_mut()
             .spawn(Growth::new(Duration::from_secs(10)))

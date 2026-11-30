@@ -11,7 +11,7 @@ use serde::Deserialize;
 
 /// Top-level flow of the game.
 #[derive(States, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum AppState {
+pub enum GameState {
     /// Waiting for the level definition to load.
     #[default]
     Loading,
@@ -169,7 +169,7 @@ pub struct GamePlugin;
 
 impl Plugin for GamePlugin {
     fn build(&self, app: &mut App) {
-        app.init_state::<AppState>()
+        app.init_state::<GameState>()
             .init_resource::<SelectedDifficulty>()
             .init_resource::<LevelClock>()
             .init_resource::<LevelStatus>()
@@ -177,7 +177,7 @@ impl Plugin for GamePlugin {
                 Update,
                 (GameSet::Input, GameSet::Presentation)
                     .chain()
-                    .run_if(in_state(AppState::InLevel))
+                    .run_if(in_state(GameState::InLevel))
                     .run_if(level_running),
             )
             .configure_sets(
@@ -192,10 +192,10 @@ impl Plugin for GamePlugin {
                     GameSet::Outcome,
                 )
                     .chain()
-                    .run_if(in_state(AppState::InLevel))
+                    .run_if(in_state(GameState::InLevel))
                     .run_if(level_running),
             )
-            .add_systems(OnEnter(AppState::InLevel), start_level_clock)
+            .add_systems(OnEnter(GameState::InLevel), start_level_clock)
             .add_systems(FixedUpdate, advance_level_clock.in_set(GameSet::Clock));
     }
 }
@@ -211,72 +211,4 @@ fn start_level_clock(mut clock: ResMut<LevelClock>, mut status: ResMut<LevelStat
 
 fn advance_level_clock(time: Res<Time>, mut clock: ResMut<LevelClock>) {
     clock.elapsed += time.delta();
-}
-
-/// Headless app setup shared by gameplay tests.
-#[cfg(test)]
-pub mod testing {
-    use std::time::Duration;
-
-    use bevy::state::app::StatesPlugin;
-    use bevy::time::TimeUpdateStrategy;
-
-    use super::*;
-
-    /// One fixed timestep at Bevy's default 64 Hz.
-    pub const STEP: Duration = Duration::from_micros(15_625);
-
-    /// Headless test helpers for [`App`].
-    pub trait TestApp {
-        /// An app with the game flow and asset storage but no window or renderer. Every update advances
-        /// time by exactly one fixed timestep.
-        fn headless() -> Self;
-
-        /// Switches to `state` and runs the transition.
-        fn enter(&mut self, state: AppState) -> &mut Self;
-
-        /// Runs updates until `duration` of simulated time has passed.
-        fn advance_by(&mut self, duration: Duration) -> &mut Self;
-    }
-
-    impl TestApp for App {
-        fn headless() -> Self {
-            let mut app = App::new();
-
-            app.add_plugins((
-                MinimalPlugins,
-                StatesPlugin,
-                AssetPlugin::default(),
-                GamePlugin,
-            ))
-            .init_asset::<Mesh>()
-            .init_asset::<StandardMaterial>()
-            .init_resource::<ButtonInput<KeyCode>>()
-            .init_resource::<ButtonInput<MouseButton>>()
-            .insert_resource(TimeUpdateStrategy::ManualDuration(STEP))
-            .insert_resource(Time::<Fixed>::from_duration(STEP));
-            app.update();
-
-            app
-        }
-
-        fn enter(&mut self, state: AppState) -> &mut Self {
-            self.world_mut()
-                .resource_mut::<NextState<AppState>>()
-                .set(state);
-            self.update();
-
-            self
-        }
-
-        fn advance_by(&mut self, duration: Duration) -> &mut Self {
-            let steps = duration.as_micros().div_ceil(STEP.as_micros());
-
-            for _ in 0..steps {
-                self.update();
-            }
-
-            self
-        }
-    }
 }

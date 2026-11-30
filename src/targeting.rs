@@ -145,12 +145,12 @@ fn acquire_targets(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::game::AppState;
-    use crate::game::testing::TestApp;
+    use crate::game::GameState;
+    use crate::testing::TestApp;
 
     fn targeting_app() -> App {
-        let mut app = App::headless();
-        app.add_plugins(TargetingPlugin).enter(AppState::InLevel);
+        let mut app = App::level();
+        app.add_plugins(TargetingPlugin).enter(GameState::InLevel);
 
         app
     }
