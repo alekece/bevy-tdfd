@@ -1,12 +1,13 @@
-//! One ground indicator for the placement preview or the defender under the mouse.
-//! Reads recruiting's placement verdict and guard posts; mesh picking identifies the visible body.
+//! Ground wards show each defender's `Guard` at its `Home`, not at its moving body.
+//! A separate cursor preview uses recruiting's placement verdict; mesh picking emphasizes a post.
 
-use bevy::ecs::system::SystemParam;
+use std::time::Duration;
+
 use bevy::light::NotShadowCaster;
 use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::picking::{hover::HoverMap, pointer::PointerId};
 use bevy::prelude::*;
-use bevy::render::render_resource::AsBindGroup;
+use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
 
 use crate::content::{Defender, Recipes};
@@ -18,54 +19,23 @@ use crate::stage::CursorGround;
 
 /// Above the raised soil and path, but still below the actors.
 const GROUND_OVERLAY_HEIGHT: f32 = 0.04;
-
-#[derive(Debug, PartialEq, Eq)]
-enum Outline {
-    Solid,
-    Broken,
-}
-
-#[derive(SystemParam)]
-struct TerritorySource<'w, 's> {
-    placement: Res<'w, Placement>,
-    recipes: Res<'w, Recipes>,
-    cursor: Res<'w, CursorGround>,
-    areas: GuardAreas<'w, 's>,
-    hover: Res<'w, HoverMap>,
-    defenders: Query<'w, 's, (&'static Guard, &'static Home), With<Defender>>,
-}
-
-impl TerritorySource<'_, '_> {
-    fn selected(&self) -> Option<(GuardArea, Outline)> {
-        let center = self.cursor.0?;
-
-        match &*self.placement {
-            Placement::Placing { defender } => {
-                let radius = self.recipes.defenders.get(defender)?.sight;
-                let outline = if self.areas.fits(center, radius) {
-                    Outline::Solid
-                } else {
-                    Outline::Broken
-                };
-
-                Some((GuardArea { center, radius }, outline))
-            }
-            Placement::Idle => self.hover.get(&PointerId::Mouse)?.keys().find_map(|hit| {
-                let (guard, home) = self.defenders.get(*hit).ok()?;
-
-                Some((guard.area(home.0), Outline::Solid))
-            }),
-        }
-    }
-}
+const PULSE_DURATION: Duration = Duration::from_millis(650);
 
 type TerritoryMaterial = ExtendedMaterial<StandardMaterial, TerritoryLine>;
 
+#[derive(Clone, Debug, Reflect, ShaderType)]
+struct LineStyle {
+    color: Vec4,
+    width: f32,
+    dashes: f32,
+    crest: u32,
+}
+
 #[derive(Asset, AsBindGroup, Reflect, Clone, Debug)]
 struct TerritoryLine {
-    /// Binding 100: linear RGB, then dash count (zero for a solid line).
+    /// Binding 100: linear RGBA, rim width as a fraction of radius, dash count and crest flag.
     #[uniform(100)]
-    color_and_dashes: Vec4,
+    style: LineStyle,
 }
 
 impl MaterialExtension for TerritoryLine {
@@ -77,8 +47,10 @@ impl MaterialExtension for TerritoryLine {
 #[derive(Resource)]
 struct IndicatorAssets {
     mesh: Handle<Mesh>,
-    solid: Handle<TerritoryMaterial>,
-    broken: Handle<TerritoryMaterial>,
+    quiet: Handle<TerritoryMaterial>,
+    bright: Handle<TerritoryMaterial>,
+    blocked: Handle<TerritoryMaterial>,
+    pulse: Handle<TerritoryMaterial>,
 }
 
 impl FromWorld for IndicatorAssets {
@@ -87,26 +59,66 @@ impl FromWorld for IndicatorAssets {
             .resource_mut::<Assets<Mesh>>()
             .add(Plane3d::default().mesh().size(2.0, 2.0));
         let mut materials = world.resource_mut::<Assets<TerritoryMaterial>>();
-        let mut line = |color_and_dashes| {
+        let mut line = |color, width, dashes, crest| {
             materials.add(TerritoryMaterial {
                 base: StandardMaterial {
                     alpha_mode: AlphaMode::Blend,
                     ..default()
                 },
-                extension: TerritoryLine { color_and_dashes },
+                extension: TerritoryLine {
+                    style: LineStyle {
+                        color,
+                        width,
+                        dashes,
+                        crest,
+                    },
+                },
             })
         };
+        let ivory = Vec3::new(1.0, 0.89, 0.69);
 
         Self {
             mesh,
-            solid: line(Vec4::new(1.0, 0.65, 0.12, 0.0)),
-            broken: line(Vec4::new(1.0, 0.035, 0.025, 24.0)),
+            quiet: line(ivory.extend(0.52), 0.024, 0.0, 1),
+            bright: line(ivory.extend(0.97), 0.038, 0.0, 1),
+            blocked: line(Vec4::new(0.80, 0.18, 0.075, 0.98), 0.048, 20.0, 1),
+            pulse: line(ivory.extend(0.60), 0.028, 0.0, 0),
         }
     }
 }
 
+impl IndicatorAssets {
+    fn mark(&self, material: &Handle<TerritoryMaterial>) -> impl Bundle {
+        (
+            Mesh3d(self.mesh.clone()),
+            MeshMaterial3d(material.clone()),
+            NotShadowCaster,
+            Pickable::IGNORE,
+        )
+    }
+
+    fn ground_transform(area: GuardArea) -> Transform {
+        Transform::from_translation(area.center.on_ground() + Vec3::Y * GROUND_OVERLAY_HEIGHT)
+            .with_scale(Vec3::splat(area.radius))
+    }
+}
+
+/// Ownership without transform inheritance: a patrol must never drag its ward.
 #[derive(Component)]
-struct TerritoryIndicator;
+#[relationship(relationship_target = PostWard)]
+struct WardOf(Entity);
+
+#[derive(Component)]
+#[relationship_target(relationship = WardOf, linked_spawn)]
+struct PostWard(Entity);
+
+#[derive(Component)]
+struct PlacementPreview;
+
+#[derive(Component)]
+struct PlacementPulse {
+    started: Duration,
+}
 
 pub(super) struct TerritoryPlugin;
 
@@ -119,53 +131,142 @@ impl Plugin for TerritoryPlugin {
         // A ray exactly on a capsule's front triangle seam can still hit its rear surface.
         .register_required_components::<Defender, RayCastBackfaces>()
         .init_resource::<IndicatorAssets>()
-        .add_systems(OnEnter(GameState::InLevel), spawn_indicator)
-        .add_systems(Update, show_territory.in_set(GameSet::Presentation));
+        .add_systems(OnEnter(GameState::InLevel), spawn_preview)
+        .add_systems(
+            Update,
+            (
+                (spawn_wards, (show_wards, expand_pulses)).chain(),
+                show_preview,
+            )
+                .in_set(GameSet::Presentation),
+        );
     }
 }
 
-fn spawn_indicator(mut commands: Commands, assets: Res<IndicatorAssets>) {
+fn spawn_preview(mut commands: Commands, assets: Res<IndicatorAssets>) {
     commands.spawn((
-        Name::new("Guard territory"),
-        TerritoryIndicator,
-        Mesh3d(assets.mesh.clone()),
-        MeshMaterial3d(assets.solid.clone()),
+        Name::new("Placement preview"),
+        PlacementPreview,
+        assets.mark(&assets.bright),
         Visibility::Hidden,
-        NotShadowCaster,
-        Pickable::IGNORE,
         DespawnOnExit(GameState::InLevel),
     ));
 }
 
-fn show_territory(
-    source: TerritorySource,
+fn spawn_wards(
+    mut commands: Commands,
     assets: Res<IndicatorAssets>,
-    indicator: Single<
+    time: Res<Time>,
+    defenders: Query<Entity, (With<Defender>, With<Guard>, With<Home>, Without<PostWard>)>,
+) {
+    for defender in &defenders {
+        commands.spawn((
+            Name::new("Defender area"),
+            WardOf(defender),
+            assets.mark(&assets.quiet),
+            DespawnOnExit(GameState::InLevel),
+            children![(
+                Name::new("Placement pulse"),
+                PlacementPulse {
+                    started: time.elapsed()
+                },
+                assets.mark(&assets.pulse),
+            )],
+        ));
+    }
+}
+
+fn show_wards(
+    mut commands: Commands,
+    assets: Res<IndicatorAssets>,
+    hover: Res<HoverMap>,
+    defenders: Query<(&Guard, &Home), With<Defender>>,
+    mut wards: Query<(
+        Entity,
+        &WardOf,
+        &mut Transform,
+        &mut MeshMaterial3d<TerritoryMaterial>,
+    )>,
+) {
+    let mouse = hover.get(&PointerId::Mouse);
+
+    for (entity, ward, mut transform, mut material) in &mut wards {
+        let Ok((guard, home)) = defenders.get(ward.0) else {
+            commands.entity(entity).despawn();
+
+            continue;
+        };
+
+        transform.set_if_neq(IndicatorAssets::ground_transform(guard.area(home.0)));
+        let line = if mouse.is_some_and(|hits| hits.contains_key(&ward.0)) {
+            &assets.bright
+        } else {
+            &assets.quiet
+        };
+
+        if material.0 != *line {
+            material.0 = line.clone();
+        }
+    }
+}
+
+fn expand_pulses(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut pulses: Query<(Entity, &PlacementPulse, &mut Transform)>,
+) {
+    for (entity, pulse, mut transform) in &mut pulses {
+        let elapsed = time.elapsed() - pulse.started;
+
+        if elapsed >= PULSE_DURATION {
+            commands.entity(entity).despawn();
+
+            continue;
+        }
+
+        let progress = elapsed.div_duration_f32(PULSE_DURATION);
+        transform.scale = Vec3::splat(0.12 + 0.88 * progress);
+    }
+}
+
+fn show_preview(
+    placement: Res<Placement>,
+    recipes: Res<Recipes>,
+    cursor: Res<CursorGround>,
+    areas: GuardAreas,
+    assets: Res<IndicatorAssets>,
+    preview: Single<
         (
             &mut Transform,
             &mut Visibility,
             &mut MeshMaterial3d<TerritoryMaterial>,
         ),
-        With<TerritoryIndicator>,
+        With<PlacementPreview>,
     >,
 ) {
-    let (mut transform, mut visibility, mut material) = indicator.into_inner();
+    let (mut transform, mut visibility, mut material) = preview.into_inner();
+    let area = match (&*placement, cursor.0) {
+        (Placement::Placing { defender }, Some(center)) => {
+            recipes.defenders.get(defender).map(|recipe| GuardArea {
+                center,
+                radius: recipe.sight,
+            })
+        }
+        _ => None,
+    };
 
-    let Some((area, outline)) = source.selected() else {
+    let Some(area) = area else {
         visibility.set_if_neq(Visibility::Hidden);
 
         return;
     };
 
-    transform.set_if_neq(
-        Transform::from_translation(area.center.on_ground() + Vec3::Y * GROUND_OVERLAY_HEIGHT)
-            .with_scale(Vec3::splat(area.radius)),
-    );
+    transform.set_if_neq(IndicatorAssets::ground_transform(area));
     visibility.set_if_neq(Visibility::Visible);
-
-    let line = match outline {
-        Outline::Solid => &assets.solid,
-        Outline::Broken => &assets.broken,
+    let line = if areas.fits(area.center, area.radius) {
+        &assets.bright
+    } else {
+        &assets.blocked
     };
 
     if material.0 != *line {
@@ -177,8 +278,7 @@ fn show_territory(
 mod tests {
     use std::collections::BTreeMap;
 
-    use bevy::ecs::system::RunSystemOnce;
-    use bevy::picking::backend::HitData;
+    use bevy::picking::{PickingSystems, backend::HitData};
 
     use super::*;
     use crate::content::testing::defender;
@@ -188,145 +288,204 @@ mod tests {
     fn territory_app() -> App {
         let mut app = App::level();
 
-        app.init_resource::<HoverMap>()
+        app.add_plugins(TerritoryPlugin)
+            // Drive the hover map directly; headless tests have no screen rays.
+            .configure_sets(PreUpdate, PickingSystems::Backend.run_if(|| false))
+            .init_resource::<HoverMap>()
             .init_resource::<Placement>()
-            .insert_resource(CursorGround(Some(Vec2::new(1.0, 0.0))))
+            .init_resource::<CursorGround>()
             .insert_resource(Bounds::square(9.5))
             .insert_resource(Recipes {
                 defenders: BTreeMap::from([("guard".into(), defender(4.0))]),
                 ..default()
-            });
+            })
+            .enter(GameState::InLevel);
 
         app
     }
 
-    fn selected(app: &mut App) -> Option<(GuardArea, Outline)> {
+    fn post(app: &mut App, x: f32) -> Entity {
         app.world_mut()
-            .run_system_once(|source: TerritorySource| source.selected())
-            .unwrap()
+            .spawn((
+                Defender,
+                Guard { radius: 2.0 },
+                Home(Vec2::new(x, 0.0)),
+                Transform::default(),
+            ))
+            .id()
     }
 
-    fn hover(app: &mut App, entity: Entity) {
+    fn material(app: &App, mark: Entity) -> &Handle<TerritoryMaterial> {
+        &app.world()
+            .get::<MeshMaterial3d<TerritoryMaterial>>(mark)
+            .unwrap()
+            .0
+    }
+
+    #[test]
+    fn two_defenders_keep_visible_wards_without_hover() {
+        let mut app = territory_app();
+        let left = post(&mut app, -4.0);
+        let right = post(&mut app, 4.0);
+        app.update();
+
+        let ward = app.world().get::<PostWard>(left).unwrap().0;
+        let other = app.world().get::<PostWard>(right).unwrap().0;
+        let assets = app.world().resource::<IndicatorAssets>();
+        let (quiet, bright) = (assets.quiet.clone(), assets.bright.clone());
+
+        for (entity, x) in [(ward, -4.0), (other, 4.0)] {
+            assert_ne!(
+                app.world().get::<Visibility>(entity),
+                Some(&Visibility::Hidden)
+            );
+            let transform = app.world().get::<Transform>(entity).unwrap();
+            assert_eq!(
+                transform.translation,
+                Vec3::new(x, GROUND_OVERLAY_HEIGHT, 0.0)
+            );
+            assert_eq!(transform.scale, Vec3::splat(2.0));
+            assert_eq!(material(&app, entity), &quiet);
+        }
+
+        app.world_mut()
+            .get_mut::<Transform>(left)
+            .unwrap()
+            .translation = Vec3::X;
         app.world_mut()
             .resource_mut::<HoverMap>()
             .entry(PointerId::Mouse)
             .or_default()
-            .insert(entity, HitData::new(Entity::PLACEHOLDER, 1.0, None, None));
+            .insert(left, HitData::new(Entity::PLACEHOLDER, 1.0, None, None));
+        app.update();
+        assert_eq!(
+            app.world().get::<Transform>(ward).unwrap().translation.x,
+            -4.0
+        );
+        assert_eq!(material(&app, ward), &bright);
+        assert_eq!(material(&app, other), &quiet);
+
+        app.world_mut().resource_mut::<HoverMap>().clear();
+        app.update();
+        assert_eq!(material(&app, ward), &quiet);
     }
 
     #[test]
-    fn indicator_tracks_valid_and_blocked_placement_then_hides_without_a_hit() {
+    fn cursor_preview_never_replaces_the_existing_post() {
         let mut app = territory_app();
+        let guard = post(&mut app, 0.0);
+        app.insert_resource(Placement::Placing {
+            defender: "guard".into(),
+        });
+        app.update();
+        let ward = app.world().get::<PostWard>(guard).unwrap().0;
+        let world = app.world_mut();
+        let preview = world
+            .query_filtered::<Entity, With<PlacementPreview>>()
+            .single(world)
+            .unwrap();
+        let assets = world.resource::<IndicatorAssets>();
+        let (bright, blocked, quiet) = (
+            assets.bright.clone(),
+            assets.blocked.clone(),
+            assets.quiet.clone(),
+        );
 
-        app.init_asset::<TerritoryMaterial>()
-            .init_resource::<IndicatorAssets>()
-            .add_systems(Update, show_territory)
-            .insert_resource(Placement::Placing {
-                defender: "guard".into(),
-            });
-        let indicator = app
-            .world_mut()
-            .spawn((
-                TerritoryIndicator,
-                Visibility::Hidden,
-                Transform::default(),
-                MeshMaterial3d::<TerritoryMaterial>::default(),
-            ))
-            .id();
-        let assets = app.world().resource::<IndicatorAssets>();
-
-        for (cursor, line) in [
-            (Vec2::new(1.0, -2.0), assets.solid.clone()),
-            (Vec2::new(10.0, 3.0), assets.broken.clone()),
-        ] {
-            app.insert_resource(CursorGround(Some(cursor)));
+        for (x, line) in [(1.0, &blocked), (6.0, &bright), (10.0, &blocked)] {
+            app.insert_resource(CursorGround(Some(Vec2::new(x, 0.0))));
             app.update();
-            let entity = app.world().entity(indicator);
-
-            assert_eq!(entity.get::<Visibility>(), Some(&Visibility::Visible));
             assert_eq!(
-                entity.get::<Transform>(),
-                Some(
-                    &Transform::from_xyz(cursor.x, GROUND_OVERLAY_HEIGHT, cursor.y)
-                        .with_scale(Vec3::splat(4.0))
-                )
+                app.world().get::<Visibility>(preview),
+                Some(&Visibility::Visible)
             );
+            let transform = app.world().get::<Transform>(preview).unwrap();
             assert_eq!(
-                entity.get::<MeshMaterial3d<TerritoryMaterial>>().unwrap().0,
-                line
+                transform.translation,
+                Vec3::new(x, GROUND_OVERLAY_HEIGHT, 0.0)
+            );
+            assert_eq!(transform.scale, Vec3::splat(4.0));
+            assert_eq!(material(&app, preview), line);
+            assert_eq!(material(&app, ward), &quiet);
+            assert_ne!(
+                app.world().get::<Visibility>(ward),
+                Some(&Visibility::Hidden)
             );
         }
 
-        app.insert_resource(Placement::Idle);
+        app.insert_resource(CursorGround(None));
         app.update();
         assert_eq!(
-            app.world().get::<Visibility>(indicator),
+            app.world().get::<Visibility>(preview),
+            Some(&Visibility::Hidden)
+        );
+        app.insert_resource(Placement::Idle);
+        app.insert_resource(CursorGround(Some(Vec2::ZERO)));
+        app.update();
+        assert_eq!(
+            app.world().get::<Visibility>(preview),
+            Some(&Visibility::Hidden)
+        );
+        assert_ne!(
+            app.world().get::<Visibility>(ward),
             Some(&Visibility::Hidden)
         );
     }
 
     #[test]
-    fn idle_territory_requires_a_defender_hit_and_stays_at_its_post() {
+    fn ward_follows_changes_to_the_guard_area_not_the_recipe() {
         let mut app = territory_app();
-        let guard = app
-            .world_mut()
-            .spawn((
-                Defender,
-                Guard { radius: 3.0 },
-                Home(Vec2::ZERO),
-                Transform::from_xyz(1.0, 0.6, 0.0),
-            ))
-            .id();
+        let defender = post(&mut app, 4.0);
+        app.update();
+        let ward = app.world().get::<PostWard>(defender).unwrap().0;
 
-        assert_eq!(selected(&mut app), None);
-        hover(&mut app, guard);
+        app.world_mut()
+            .entity_mut(defender)
+            .insert((Home(Vec2::Y), Guard { radius: 1.5 }));
+        app.update();
+        let transform = app.world().get::<Transform>(ward).unwrap();
         assert_eq!(
-            selected(&mut app),
-            Some((
-                GuardArea {
-                    center: Vec2::ZERO,
-                    radius: 3.0,
-                },
-                Outline::Solid
-            ))
+            transform.translation,
+            Vec3::new(0.0, GROUND_OVERLAY_HEIGHT, 1.0)
         );
+        assert_eq!(transform.scale, Vec3::splat(1.5));
 
-        app.world_mut().despawn(guard);
-        assert_eq!(selected(&mut app), None);
+        app.world_mut().entity_mut(defender).remove::<Guard>();
+        app.update();
+        assert!(app.world().get_entity(ward).is_err());
+        assert!(app.world().get::<PostWard>(defender).is_none());
     }
 
     #[test]
-    fn placement_overrides_hover_and_uses_the_cursor_even_for_blocked_spots() {
+    fn pulse_expands_once_and_marks_despawn_with_their_owner_or_level() {
         let mut app = territory_app();
-        let guard = app
-            .world_mut()
-            .spawn((Defender, Guard { radius: 3.0 }))
-            .id();
-        hover(&mut app, guard);
-        app.insert_resource(Placement::Placing {
-            defender: "guard".into(),
-        });
+        let first = post(&mut app, -4.0);
+        app.update();
+        let ward = app.world().get::<PostWard>(first).unwrap().0;
+        let pulse = app.world().get::<Children>(ward).unwrap()[0];
+        let start = app.world().get::<Transform>(pulse).unwrap().scale.x;
+        app.advance_by(PULSE_DURATION / 2);
+        let halfway = app.world().get::<Transform>(pulse).unwrap().scale.x;
+        assert!(start < halfway && halfway < 1.0);
+        app.advance_by(PULSE_DURATION * 2);
+        assert!(app.world().get_entity(pulse).is_err());
+        assert!(app.world().get::<Children>(ward).is_none());
+        assert_eq!(app.world().get::<PostWard>(first).unwrap().0, ward);
 
-        for (x, outline) in [
-            (1.0, Outline::Broken),
-            (7.0, Outline::Solid),
-            (10.0, Outline::Broken),
-        ] {
-            let center = Vec2::new(x, 0.0);
-            app.insert_resource(CursorGround(Some(center)));
-            assert_eq!(
-                selected(&mut app),
-                Some((
-                    GuardArea {
-                        center,
-                        radius: 4.0
-                    },
-                    outline
-                ))
-            );
-        }
-
-        app.insert_resource(CursorGround(None));
-        assert_eq!(selected(&mut app), None);
+        let second = post(&mut app, 4.0);
+        app.update();
+        let other = app.world().get::<PostWard>(second).unwrap().0;
+        let other_pulse = app.world().get::<Children>(other).unwrap()[0];
+        app.world_mut().despawn(second);
+        assert!(app.world().get_entity(other).is_err());
+        assert!(app.world().get_entity(other_pulse).is_err());
+        app.enter(GameState::Results);
+        let world = app.world_mut();
+        assert_eq!(
+            world
+                .query::<&MeshMaterial3d<TerritoryMaterial>>()
+                .iter(world)
+                .count(),
+            0
+        );
     }
 }

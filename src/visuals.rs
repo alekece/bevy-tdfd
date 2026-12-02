@@ -1,7 +1,7 @@
 //! Visuals: how simulation state looks.
 //!
 //! A growing entity with a [`GrowthLook`] scales up with its [`Growth`] and swaps to its ripe
-//! material while [`Ripe`]. [`territory`] shows the guard area under consideration.
+//! material while [`Ripe`]. [`territory`] marks defender posts and previews placement.
 //! Neither changes simulation state.
 
 mod territory;
