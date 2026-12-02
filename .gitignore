@@ -5,7 +5,7 @@ rustc-ice-*.txt
 
 # Local development
 .worktrees/
-/docs/plans/
+/docs/superpowers/plans/
 
 # Blender backups; the .blend sources themselves are committed
 *.blend1

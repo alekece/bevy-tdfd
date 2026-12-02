@@ -44,4 +44,4 @@ cargo test --locked
 - [`AGENTS.md`](AGENTS.md): how we work, the delivery workflow, and the Rust and Bevy conventions.
 - [`REVIEW.md`](REVIEW.md): review rules and risk levels.
 - [Game design document](docs/GDD.md): current game direction.
-- [Feature designs](docs/designs/): what each change set out to do. `docs/adr/`: architecture decisions.
+- [Feature designs](docs/superpowers/specs/): what each change set out to do. `docs/adr/`: architecture decisions.
