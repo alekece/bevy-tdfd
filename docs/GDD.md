@@ -59,8 +59,13 @@ return. Gold buys defenders and care for them. Later, cooking and offerings give
 - A **planting bed** is a level-authored patch of soil with rows of planting spots, not a single plant.
   The lane can run alongside a bed or between two beds. The designer places the soil; the player places
   their crops. The planting grid doesn't restrict where enemies can walk.
-- **Defenders** can be placed anywhere, but their action areas must not overlap. Placement shows whether
-  the position is valid. Plants may sit inside a defender's area.
+- **Defenders** can be placed freely, not just on marked pads. Leave room between beds and bends for several
+  substantial Defender Areas. A post should guard a stretch of lane, not just the ground beneath the animal.
+- **Shared coverage (design target):** aim for a cumulative overlap budget of 30% of each defender's own area.
+  Check both the new defender and every affected neighbor: if one has already spent 25%, a third defender can
+  use at most its remaining five percentage points. Several defenders can protect a choke point, but cannot
+  stack their entire territories. Placement shows the verdict. Plants can grow inside any Defender Area.
+  The current prototype still rejects all overlap.
 
 ### Start
 
@@ -175,7 +180,7 @@ to wake and heal a downed guardian. Eaters do not have to stop and duel every gu
 
 | Defender | Role |
 |---|---|
-| Knight Bunny | The first and cheapest defender. Fights with a hammer. |
+| Knight Bunny | Always black-furred. The first and cheapest defender. Fights with a hammer. |
 | Wolf | A stronger fighter. |
 | Red Bear | Grows bigger and stronger over time or with kills. |
 | Poison bee | Slows groups of enemies with poison. |
@@ -185,7 +190,7 @@ The crystal is unguarded unless the player defends it.
 
 ## The farmer
 
-- The player's character. No name. Weak, as in the source.
+- The player's character is a human farmer, distinct from the rabbit farmhands. No name. Weak, as in the source.
 - Mouse-driven: the farmer walks where you click. Keyboard shortcuts trigger actions and spells.
 - **Never attacks**, at least until farmer combat is designed.
 
@@ -223,6 +228,7 @@ Later feature: raises stats such as strength.
 The peddler sells the farm's goods on lower floors and recruits Knight Bunnies. The shipment is a
 prototype feature; returned bonus items, bodyguard combat, ranks and luck are later features.
 
+- The cat packs cargo into a magical storage bag. He has no fixed shop or market stall.
 - Handing over goods removes only the chosen cargo from inventory. Starting gold and gold from earlier
   trips remain in the purse; the expected payment is not spendable until the cat gets back.
 - While he is away he cannot accept more cargo or recruit defenders. A timer shows when he returns.
@@ -247,8 +253,8 @@ Later feature: an always-available menu. Offer harvested crops to:
 
 A wave-script event, zero or more per level, shown in advance on the timeline.
 
-- **Defenders rampage:** they get stronger and their action area grows. The no-overlap rule stops
-  protecting anything: a rampaging defender hits everything in its area, enemies, plants and other
+- **Defenders rampage:** they get stronger and their action area grows beyond the normal placement budget.
+  A rampaging defender hits everything in its area, enemies, plants and other
   defenders. A rampage cannot be stopped once started.
 - **Calm:** a defender petted before the Blue Moon stays calm. It does not rampage and gets no boost.
   Petting trades power for safety.
@@ -277,7 +283,11 @@ A wave-script event, zero or more per level, shown in advance on the timeline.
 
 ## Look and sound
 
-- Cozy, colorful low-poly 3D with soft cartoon shading; angled top-down camera.
+- Cozy, colorful low-poly 3D from an angled top-down camera. Ground, paths, crops, trees, buildings, farmers,
+  defenders and enemies share the same faceted geometry and matte cartoon shading. At gameplay distance, a bunny
+  reads by its ears and stance, not by realistic fur or a glossy face.
+- Show abundance through long rows, not oversized produce: a tomato fits in the human farmer's hand.
+  Leave open grass for defenders. The farm's tree is the Queen Bee's hive tree, not an apple orchard.
 - One shared palette and set of materials keeps the look consistent.
 - Visual effects: cartoon shading, an enemy tier tint, the Red Bear's growth glow, range rings during
   placement, the Blue Moon.
