@@ -16,7 +16,8 @@ Enter sends, and Esc cancels. Farming continues. Gold arrives on return; hiring 
 
 - Menu: choose a difficulty with the buttons or `1`, `2` and `3`.
 - Right-click a free cell in a soil bed to plant, a ripe crop to harvest, or open ground to walk.
-  The gold preview shows the snapped footprint; red means planting is blocked. Rabbits harvest on their own.
+  The gold preview shows the snapped footprint; red means planting is blocked. The preview hides while you
+  choose cargo. Rabbits harvest on their own.
 - `G` casts Growth Boost, `E` eats, `S` sells, and `K` then left-click hires a Knight Bunny.
 - Results: press `R` to return to the menu.
 

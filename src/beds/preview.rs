@@ -1,5 +1,5 @@
 //! Cursor feedback for a planting order. Reads the same footprint and site as the farmer; the
-//! defender placement tool takes visual priority while it is active.
+//! preview yields to defender placement and the peddler's cargo chooser.
 
 use bevy::prelude::*;
 
@@ -9,6 +9,7 @@ use crate::farmer::{Busy, Farmer, SeedConfig};
 use crate::game::{GameSet, GameState};
 use crate::mechanics::inventory::Inventory;
 use crate::mechanics::movement::GroundPosition;
+use crate::peddler::ShipmentSelection;
 use crate::recruiting::Placement;
 use crate::stage::CursorGround;
 
@@ -72,7 +73,7 @@ fn preview_planting(
     recipes: Res<Recipes>,
     sites: PlantingSites,
     recruiting: Res<Placement>,
-    farmer: Single<(&Inventory, Has<Busy>), With<Farmer>>,
+    farmer: Single<(&Inventory, Has<Busy>, Has<ShipmentSelection>), With<Farmer>>,
     assets: Res<PreviewAssets>,
     preview: Single<
         (
@@ -84,9 +85,10 @@ fn preview_planting(
     >,
 ) {
     let (mut transform, mut visibility, mut material) = preview.into_inner();
+    let (inventory, busy, choosing_cargo) = *farmer;
     let site = cursor
         .0
-        .filter(|_| *recruiting == Placement::Idle)
+        .filter(|_| *recruiting == Placement::Idle && !choosing_cargo)
         .and_then(|point| sites.at(point, recipes.crops.get(&seed.crop)?.footprint));
 
     let Some(site) = site else {
@@ -96,7 +98,6 @@ fn preview_planting(
     };
 
     let bounds = site.area.0;
-    let (inventory, busy) = *farmer;
 
     *transform = Transform::from_translation(bounds.center().on_ground() + Vec3::Y * 0.03)
         .with_scale(Vec3::new(bounds.width(), 1.0, bounds.height()));
@@ -106,4 +107,65 @@ fn preview_planting(
     } else {
         assets.blocked.clone()
     };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::level::LevelDefinition;
+    use crate::map::Peddler;
+    use crate::mechanics::trade::Gold;
+    use crate::peddler::PeddlerPlugin;
+    use crate::testing::TestApp;
+
+    #[test]
+    fn planting_preview_hides_during_cargo_selection_and_returns_on_escape() {
+        let level: LevelDefinition =
+            ron::from_str(include_str!("../../assets/data/levels/prototype.level.ron")).unwrap();
+        let cursor = level.map.beds[0].origin.as_vec2() + Vec2::splat(0.5);
+        let mut inventory = Inventory::default();
+        inventory.add(&level.seed.item, 1);
+        let mut app = App::level();
+        app.world_mut().spawn((Farmer, inventory, Gold::new(0)));
+        app.world_mut().spawn((Peddler, level.trade));
+        app.add_plugins((PeddlerPlugin, BedPreviewPlugin))
+            .init_resource::<Placement>()
+            .insert_resource(CursorGround(Some(cursor)))
+            .insert_resource(level.seed)
+            .insert_resource(level.map)
+            .insert_resource(level.recipes)
+            .insert_resource(level.peddler)
+            .insert_resource(level.timeline)
+            .enter(GameState::InLevel);
+        let preview = app
+            .world_mut()
+            .query_filtered::<Entity, With<BedPreview>>()
+            .single(app.world())
+            .unwrap();
+
+        assert_eq!(app.world().get(preview), Some(&Visibility::Visible));
+        assert_eq!(
+            app.world()
+                .get::<MeshMaterial3d<StandardMaterial>>(preview)
+                .unwrap()
+                .0,
+            app.world().resource::<PreviewAssets>().available
+        );
+
+        for (key, expected) in [
+            (KeyCode::KeyS, Visibility::Hidden),
+            (KeyCode::Escape, Visibility::Visible),
+        ] {
+            app.world_mut()
+                .resource_mut::<ButtonInput<KeyCode>>()
+                .press(key);
+            app.update();
+            assert_eq!(app.world().get(preview), Some(&expected), "{key:?}");
+            app.world_mut()
+                .resource_mut::<ButtonInput<KeyCode>>()
+                .reset_all();
+            app.update();
+            assert_eq!(app.world().get(preview), Some(&expected));
+        }
+    }
 }
