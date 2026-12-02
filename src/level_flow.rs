@@ -216,6 +216,7 @@ fn reset_result(mut result: ResMut<LevelResults>) {
 fn spawn_timeline(mut commands: Commands) {
     commands.spawn((
         Name::new("Level timeline"),
+        Pickable::IGNORE,
         Node {
             position_type: PositionType::Absolute,
             right: px(10),
@@ -225,6 +226,7 @@ fn spawn_timeline(mut commands: Commands) {
         DespawnOnExit(GameState::InLevel),
         children![(
             TimelineText,
+            Pickable::IGNORE,
             Text::default(),
             TextFont::from_font_size(18.0)
         )],

@@ -3,10 +3,8 @@
 //! `K` starts placing the first defender the peddler's [`Trade`] sells, if the farmer's [`Gold`]
 //! affords it, and cancels a placement in progress. A left click on the field triggers
 //! [`PlaceDefender`]: the spot must be within movement's [`Bounds`] and the new guard area must not
-//! overlap another [`Guard`]'s; the farmer's gold is then spent and the defender recipe spawned. A
-//! preview ring, sized to the recipe's area, follows the cursor and turns red where placement is
-//! invalid; it uses the visuals plugin's [`AreaRingAssets`]. [`Placement`] tells the HUD what is
-//! going on.
+//! overlap another [`Guard`]'s; the farmer's gold is then spent and the defender recipe spawned.
+//! Presentation reads [`Placement`] and uses the same [`GuardAreas::fits`] verdict as the click.
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
@@ -16,15 +14,10 @@ use crate::farmer::Farmer;
 use crate::game::{GameSet, GameState};
 use crate::map::Peddler;
 use crate::mechanics::guard::{Guard, GuardArea};
-use crate::mechanics::movement::{Bounds, GroundPosition, Home};
+use crate::mechanics::movement::{Bounds, Home};
 use crate::mechanics::trade::{Gold, Trade};
 use crate::peddler::{PeddlerTrip, ShipmentSelection};
 use crate::stage::CursorGround;
-use crate::visuals::AreaRingAssets;
-
-const INVALID_AREA_COLOR: Color = Color::srgba(0.95, 0.2, 0.2, 0.35);
-/// Height of the preview ring above the ground, so it does not flicker with it.
-const PREVIEW_HEIGHT: f32 = 0.02;
 
 /// Whether the player is choosing where to place a defender.
 #[derive(Resource, Debug, Clone, PartialEq, Eq, Default)]
@@ -46,19 +39,16 @@ pub struct PlaceDefender {
     pub position: Vec2,
 }
 
-#[derive(Component, Debug)]
-struct PlacementPreview;
-
 /// The guard areas already on the field.
 #[derive(SystemParam)]
-struct GuardAreas<'w, 's> {
+pub(crate) struct GuardAreas<'w, 's> {
     bounds: Res<'w, Bounds>,
     guards: Query<'w, 's, (&'static Guard, &'static Home)>,
 }
 
 impl GuardAreas<'_, '_> {
     /// Whether a guard with an area of `radius` fits at `position`.
-    fn fits(&self, position: Vec2, radius: f32) -> bool {
+    pub(crate) fn fits(&self, position: Vec2, radius: f32) -> bool {
         let area = GuardArea {
             center: position,
             radius,
@@ -72,59 +62,24 @@ impl GuardAreas<'_, '_> {
     }
 }
 
-#[derive(Resource, Debug)]
-struct InvalidAreaMaterial(Handle<StandardMaterial>);
-
-impl FromWorld for InvalidAreaMaterial {
-    fn from_world(world: &mut World) -> Self {
-        Self(
-            world
-                .resource_mut::<Assets<StandardMaterial>>()
-                .add(StandardMaterial {
-                    base_color: INVALID_AREA_COLOR,
-                    alpha_mode: AlphaMode::Blend,
-                    ..default()
-                }),
-        )
-    }
-}
-
 /// Sells and places defenders.
 pub struct RecruitingPlugin;
 
 impl Plugin for RecruitingPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Placement>()
-            .init_resource::<InvalidAreaMaterial>()
             .add_observer(begin_placement)
             .add_observer(place_defender)
-            .add_systems(
-                OnEnter(GameState::InLevel),
-                (reset_placement, spawn_placement_preview),
-            )
+            .add_systems(OnEnter(GameState::InLevel), reset_placement)
             .add_systems(
                 Update,
-                (
-                    (request_placement, place_on_click).in_set(GameSet::Input),
-                    update_placement_preview.in_set(GameSet::Presentation),
-                ),
+                (request_placement, place_on_click).in_set(GameSet::Input),
             );
     }
 }
 
 fn reset_placement(mut placement: ResMut<Placement>) {
     *placement = Placement::Idle;
-}
-
-fn spawn_placement_preview(mut commands: Commands, rings: Res<AreaRingAssets>) {
-    commands.spawn((
-        Name::new("Placement preview"),
-        PlacementPreview,
-        Mesh3d(rings.mesh.clone()),
-        MeshMaterial3d(rings.material.clone()),
-        Visibility::Hidden,
-        DespawnOnExit(GameState::InLevel),
-    ));
 }
 
 /// `K`: start or cancel placing a defender.
@@ -226,48 +181,6 @@ fn place_defender(
     *placement = Placement::Idle;
 }
 
-fn update_placement_preview(
-    placement: Res<Placement>,
-    cursor: Res<CursorGround>,
-    recipes: Res<Recipes>,
-    rings: Res<AreaRingAssets>,
-    invalid: Res<InvalidAreaMaterial>,
-    areas: GuardAreas,
-    preview: Single<
-        (
-            &mut Transform,
-            &mut Visibility,
-            &mut MeshMaterial3d<StandardMaterial>,
-        ),
-        With<PlacementPreview>,
-    >,
-) {
-    let (mut transform, mut visibility, mut material) = preview.into_inner();
-    let target = match &*placement {
-        Placement::Idle => None,
-        Placement::Placing { defender } => recipes
-            .defenders
-            .get(defender)
-            .map(|recipe| recipe.sight)
-            .zip(cursor.0),
-    };
-
-    let Some((radius, position)) = target else {
-        *visibility = Visibility::Hidden;
-
-        return;
-    };
-
-    *transform = Transform::from_translation(position.on_ground() + Vec3::Y * PREVIEW_HEIGHT)
-        .with_scale(Vec3::splat(radius));
-    *visibility = Visibility::Visible;
-    material.0 = if areas.fits(position, radius) {
-        rings.material.clone()
-    } else {
-        invalid.0.clone()
-    };
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -284,9 +197,6 @@ mod tests {
     use crate::mechanics::targeting::{Tags, TargetingPlugin};
     use crate::stage::FIELD_HALF_SIZE;
     use crate::testing::TestApp;
-    use crate::visuals::VisualsPlugin;
-
-    const AREA_COLOR: Color = Color::srgba(0.9, 0.8, 0.35, 0.2);
 
     fn recruiting_app(gold: u32) -> App {
         let mut app = App::level();
@@ -297,7 +207,6 @@ mod tests {
             GuardPlugin,
             MovementPlugin,
             TargetingPlugin,
-            VisualsPlugin,
             RecruitingPlugin,
         ))
         .with_recipes(Recipes {
@@ -344,23 +253,6 @@ mod tests {
             .query_filtered::<Entity, With<Defender>>()
             .iter(app.world())
             .count()
-    }
-
-    fn preview_color(app: &mut App) -> (Visibility, Transform, Color) {
-        let (visibility, transform, material) = app
-            .world_mut()
-            .query_filtered::<(&Visibility, &Transform, &MeshMaterial3d<StandardMaterial>), With<PlacementPreview>>()
-            .single(app.world())
-            .map(|(visibility, transform, material)| (*visibility, *transform, material.0.clone()))
-            .expect("placement preview should exist");
-        let color = app
-            .world()
-            .resource::<Assets<StandardMaterial>>()
-            .get(&material)
-            .unwrap()
-            .base_color;
-
-        (visibility, transform, color)
     }
 
     #[test]
@@ -419,35 +311,6 @@ mod tests {
 
         assert_eq!(defender_count(&mut app), 0);
         assert_eq!(gold(&mut app), 10);
-    }
-
-    #[test]
-    fn placement_preview_tracks_cursor_and_marks_overlapping_areas_invalid() {
-        let mut app = recruiting_app(10);
-        *app.world_mut().resource_mut::<Placement>() = placing();
-        app.world_mut().resource_mut::<CursorGround>().0 = Some(Vec2::new(1.0, 0.0));
-        app.update();
-
-        let (visibility, transform, color) = preview_color(&mut app);
-        assert_eq!(visibility, Visibility::Visible);
-        assert_eq!(transform.translation.xz(), Vec2::new(1.0, 0.0));
-        assert_eq!(transform.rotation, Quat::IDENTITY);
-        assert_eq!(transform.scale, Vec3::splat(4.0));
-        assert_eq!(color, AREA_COLOR);
-
-        app.world_mut().spawn((
-            Guard { radius: 4.0 },
-            Home(Vec2::ZERO),
-            Transform::default(),
-        ));
-        app.update();
-
-        assert_eq!(preview_color(&mut app).2, INVALID_AREA_COLOR);
-
-        *app.world_mut().resource_mut::<Placement>() = Placement::Idle;
-        app.update();
-
-        assert_eq!(preview_color(&mut app).0, Visibility::Hidden);
     }
 
     #[test]

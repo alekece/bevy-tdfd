@@ -46,6 +46,12 @@ cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
 ```
 
+## Defender Area
+
+Each Knight Bunny's Defender Area stays marked on the ground, even when the bunny leaves its post.
+Hover the bunny to brighten its ring. While hiring, a broken terracotta ring marks a blocked spot.
+The ward lies beneath crops and marks defended ground, not the reach of a melee attack.
+
 ## Documentation
 
 - [`AGENTS.md`](AGENTS.md): how we work, the delivery workflow, and the Rust and Bevy conventions.

@@ -40,6 +40,7 @@ impl Plugin for HudPlugin {
 fn spawn_hud(mut commands: Commands) {
     commands.spawn((
         Name::new("HUD"),
+        Pickable::IGNORE,
         Node {
             position_type: PositionType::Absolute,
             top: px(10),
@@ -52,13 +53,24 @@ fn spawn_hud(mut commands: Commands) {
         children![
             (
                 ResourcesText,
+                Pickable::IGNORE,
                 Text::default(),
                 TextFont::from_font_size(20.0)
             ),
-            (CrystalText, Text::default(), TextFont::from_font_size(16.0)),
-            (Text::new(CONTROLS), TextFont::from_font_size(14.0)),
+            (
+                CrystalText,
+                Pickable::IGNORE,
+                Text::default(),
+                TextFont::from_font_size(16.0)
+            ),
+            (
+                Text::new(CONTROLS),
+                Pickable::IGNORE,
+                TextFont::from_font_size(14.0)
+            ),
             (
                 PlacementText,
+                Pickable::IGNORE,
                 Text::default(),
                 TextFont::from_font_size(14.0)
             ),
