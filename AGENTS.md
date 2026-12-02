@@ -77,6 +77,9 @@ These rules shape every other Bevy rule below. When a Rust rule seems to conflic
 
 ### Plugins and boundaries
 
+- When several small mechanics are used together, consider a Bevy `PluginGroup` if naming the combination makes the
+  setup easier to understand. For example, a combat group could register health and melee without owning either
+  mechanic's rules. Keep shared plugins registered once; leave a short, clear list alone.
 - One plugin per gameplay responsibility (map, movement, melee, farmer, waves, trade, ...), in its own module. A plugin owns its components, resources, messages and systems, and registers them all in its `build`.
 - Plugins talk through a small set of shared components (`Health`, ...), messages, observers, states and system sets; never by querying another plugin's private components. A concept two plugins need moves to a shared module.
 - Give each plugin a clear public surface: components, messages, events or system sets. Use data or a constructor
