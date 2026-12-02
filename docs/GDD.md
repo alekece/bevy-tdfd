@@ -312,16 +312,15 @@ permanent guard rings. The next three steps are separate changes, each leaving t
    or spill outside the soil. Check again when planting finishes; a rejected order costs no seed.
    The farmer still starts with an order to plant the first spot. Helpers keep their automatic selection
    of ripe, unclaimed crops and their existing retreat from nearby enemies; no group orders or new AI.
-3. **[Guard territory shader](https://github.com/alekece/bevy-tdfd/issues/19).** A shared WGSL ground
-   material draws the actual territory while placing a defender. A warm continuous outline means the
-   spot is valid; a broken red outline means placement is blocked. After placement, show a ring only
-   while hovering the defender, still centered on its post even if the defender is elsewhere. Prioritize
-   the preview over hover while placing. Keep the line readable over paths and raised soil. The shader
-   displays the placement verdict; it doesn't decide where a guard fits. Crops may grow inside the ring.
+3. **[Defender Area](https://github.com/alekece/bevy-tdfd/issues/19).** A quiet ivory rim marks each post's actual
+   guard radius, even while the defender is elsewhere. Hover brightens the ward. When hiring, existing wards stay
+   visible and a separate preview shows whether the new defender fits; a broken terracotta outline means blocked.
+   The clear center keeps the farm readable. Crops and actors hide the ground mark without taking on its color.
+   Adapt the ward to follow slopes when the first non-flat level is introduced.
 
 Instant payment would remove the decision of when to send the peddler away. Allowing planting anywhere
-would remove the level designer's choice of where planting is possible. Permanent range rings would
-make it harder to read a busy farm. All three steps work with the existing terrain and placeholder characters.
+would remove the level designer's choice of where planting is possible. Visible wards let the player spot gaps
+without having to hover every defender. All three steps work with the existing terrain and placeholder characters.
 
 ### Vertical slice
 
