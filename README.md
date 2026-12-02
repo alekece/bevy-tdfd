@@ -31,6 +31,13 @@ cargo run --features dev   # development: faster rebuilds, asset hot reloading
 cargo run --release        # optimized build
 ```
 
+### Local browser preview
+
+With Docker and Compose installed, run `docker compose up --build` and open
+[localhost:8080](http://localhost:8080). The first build compiles Bevy for WebAssembly and may take a while.
+The preview uses the same game and assets as the desktop build. After editing either, stop with Ctrl+C and run
+the same command again. Run `docker compose down` to remove the preview container and network.
+
 ## Checks
 
 ```sh

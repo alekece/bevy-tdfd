@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Top Dungeon Farmer Defense</title>
+    <style>
+      body { margin: 0; background: #171d17; color: white; }
+      canvas { display: block; }
+    </style>
+  </head>
+  <body>
+    <p id="status" role="status">Loading Top Dungeon Farmer Defense…</p>
+    <script type="module">
+      const status = document.getElementById("status");
+      try {
+        const { default: init } = await import("./game.js");
+        await init();
+        status.remove();
+      } catch (error) {
+        status.textContent = "The game could not start. Check the browser console for details.";
+        console.error(error);
+      }
+    </script>
+  </body>
+</html>
