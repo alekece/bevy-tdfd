@@ -70,15 +70,17 @@ These rules shape every other Bevy rule below. When a Rust rule seems to conflic
 - A temporary change to a number (a boost, a slow, a meal) is a modifier entity on a `Stat<S>`, not a copy of the number with its own timer.
 - Generic plugins live under `src/mechanics/`; game plugins live at the top of `src/`.
 - Spawning copies recipe values into components. Hot reload changes future spawns and restarted levels, never the state of live entities.
-- When a step touches a behaviour, support the variants in the current game design or this feature's approved design
-  (for example `Targets` with `Only` and `Anyone` even if only `Only` ships). Do not infer requirements from historical
-  designs or build behaviours the step does not touch.
+- Design from the data a system reads and writes, not from a one-to-one translation of game concepts into types.
+  For example, movement needs a speed and a destination, not the identity of the creature that moves.
+  Prefer the reusable form when it costs little or nothing. Do not add unused variants or abstractions just to
+  anticipate another use or avoid a plugin dependency.
 
 ### Plugins and boundaries
 
 - One plugin per gameplay responsibility (map, movement, melee, farmer, waves, trade, ...), in its own module. A plugin owns its components, resources, messages and systems, and registers them all in its `build`.
 - Plugins talk through a small set of shared components (`Health`, ...), messages, observers, states and system sets; never by querying another plugin's private components. A concept two plugins need moves to a shared module.
-- Prefer independent, reusable plugins over interdependent ones. Each plugin exposes a clear public surface others can hook into (components, messages, events, system sets). Generic plugins are configured through their constructor or data instead of hard-coding the content they serve. Make configurable what actually varies between its real uses, including the designed variants of the current step's content.
+- Give each plugin a clear public surface: components, messages, events or system sets. Use data or a constructor
+  parameter for values that actually vary. Depend on another plugin's public surface when the behaviour needs it.
 - When a plugin needs another one, it depends only on that plugin's public surface and says so in its `//!` overview.
 - Keep `main.rs` to app setup: window, default plugins and the list of game plugins.
 - Gate debug-only plugins (inspector, gizmos, cheats) behind the `dev` feature.
