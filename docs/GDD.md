@@ -187,11 +187,15 @@ to wake and heal a downed guardian. Eaters do not have to stop and duel every gu
 
 | Defender | Role |
 |---|---|
-| Knight Bunny | Always black-furred. The first and cheapest defender. Fights with a hammer. |
+| Knight Bunny | Always black-furred. The first and cheapest defender. Carries a wooden hammer with a small side spike. |
 | Wolf | A stronger fighter. |
-| Red Bear | Walks upright on its hind legs with a wooden staff. Grows bigger and stronger over time or with kills. |
+| Red Bear | Red-furred and upright. Grows bigger and stronger over time or with kills. |
 | Poison bee | Slows groups of enemies with poison. |
 | Dragon | Later: an expensive premium defender placed anywhere. |
+
+The Knight Bunny has the same compact body and long bare ears as the rabbit farmhands, without a shield,
+cap or cape. The Red Bear carries a plain, straight wooden stick that can lengthen on demand. At rest it looks
+like an ordinary walking stick.
 
 The crystal is unguarded unless the player defends it.
 
