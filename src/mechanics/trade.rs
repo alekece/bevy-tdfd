@@ -37,8 +37,9 @@ impl Gold {
         true
     }
 
-    fn earn(&mut self, amount: u32) {
-        self.0 += amount;
+    /// The resulting purse, if it can hold the entire payment.
+    pub fn credited(&self, amount: u32) -> Option<Self> {
+        self.0.checked_add(amount).map(Self)
     }
 }
 
@@ -53,21 +54,46 @@ pub struct Trade {
 }
 
 impl Trade {
+    /// Quotes the exact cargo, or nothing if any row is invalid or the price cannot be represented.
+    pub fn quote_shipment(
+        &self,
+        inventory: &Inventory,
+        cargo: &BTreeMap<String, u32>,
+    ) -> Option<u32> {
+        if cargo.is_empty() {
+            return None;
+        }
+
+        cargo.iter().try_fold(0u32, |sum, (item, &count)| {
+            if count == 0 || count > inventory.count(item) {
+                return None;
+            }
+
+            sum.checked_add(self.buys.get(item)?.checked_mul(count)?)
+        })
+    }
+
     /// Removes every item the trader buys from `inventory`. Returns the gold earned.
     pub fn sell_all(&self, inventory: &mut Inventory) -> u32 {
-        let mut earned = 0;
+        let mut proceeds = Gold::default();
+        self.pay_for_all(inventory, &mut proceeds);
 
-        inventory.retain(|item, count| {
-            let Some(price) = self.buys.get(item) else {
-                return true;
-            };
+        proceeds.amount()
+    }
 
-            earned += price * count;
+    fn pay_for_all(&self, inventory: &mut Inventory, purse: &mut Gold) {
+        let cargo = inventory
+            .iter()
+            .filter(|(item, _)| self.buys.contains_key(*item))
+            .map(|(item, count)| (item.to_owned(), count))
+            .collect();
 
-            false
-        });
-
-        earned
+        if let Some(price) = self.quote_shipment(inventory, &cargo)
+            && let Some(paid) = purse.credited(price)
+            && inventory.take_exact(&cargo)
+        {
+            *purse = paid;
+        }
     }
 }
 
@@ -97,7 +123,7 @@ fn sell(sale: On<Sell>, traders: Query<&Trade>, mut sellers: Query<(&mut Invento
         return;
     };
 
-    gold.earn(trade.sell_all(&mut inventory));
+    trade.pay_for_all(&mut inventory, &mut gold);
 }
 
 #[cfg(test)]
@@ -109,6 +135,33 @@ mod tests {
         Trade {
             buys: BTreeMap::from([("a".to_owned(), 5), ("b".to_owned(), 2)]),
             sells: BTreeMap::new(),
+        }
+    }
+
+    #[test]
+    fn quote_shipment_values_selected_goods() {
+        let mut inventory = Inventory::default();
+        inventory.add("a", 3);
+        inventory.add("b", 2);
+        let cargo = BTreeMap::from([("a".into(), 2), ("b".into(), 1)]);
+
+        assert_eq!(trade().quote_shipment(&inventory, &cargo), Some(12));
+    }
+
+    #[test]
+    fn quote_shipment_rejects_invalid_cargo() {
+        let mut inventory = Inventory::default();
+        inventory.add("a", u32::MAX);
+        inventory.add("c", 1);
+
+        for cargo in [
+            BTreeMap::new(),
+            BTreeMap::from([("a".into(), 0)]),
+            BTreeMap::from([("c".into(), 1)]),
+            BTreeMap::from([("b".into(), 1)]),
+            BTreeMap::from([("a".into(), u32::MAX)]),
+        ] {
+            assert_eq!(trade().quote_shipment(&inventory, &cargo), None);
         }
     }
 
@@ -146,5 +199,20 @@ mod tests {
         assert_eq!(gold.amount(), 3);
         assert!(gold.try_spend(3));
         assert_eq!(gold.amount(), 0);
+    }
+
+    #[test]
+    fn a_full_purse_keeps_its_balance_and_the_unsold_goods() {
+        let mut app = App::headless();
+        app.add_plugins(TradePlugin);
+        let mut inventory = Inventory::default();
+        inventory.add("a", 1);
+        let seller = app.world_mut().spawn((inventory, Gold::new(u32::MAX))).id();
+        let trader = app.world_mut().spawn(trade()).id();
+
+        app.world_mut().trigger(Sell { seller, trader });
+
+        assert_eq!(app.world().get::<Gold>(seller).unwrap().amount(), u32::MAX);
+        assert_eq!(app.world().get::<Inventory>(seller).unwrap().count("a"), 1);
     }
 }

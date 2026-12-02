@@ -11,6 +11,7 @@ mod level;
 mod level_flow;
 mod map;
 pub mod mechanics;
+mod peddler;
 mod rabbits;
 mod recruiting;
 mod spells;
@@ -40,7 +41,7 @@ use crate::mechanics::mana::ManaPlugin;
 use crate::mechanics::melee::MeleePlugin;
 use crate::mechanics::movement::MovementPlugin;
 use crate::mechanics::targeting::TargetingPlugin;
-use crate::mechanics::trade::TradePlugin;
+use crate::peddler::PeddlerPlugin;
 use crate::rabbits::RabbitsPlugin;
 use crate::recruiting::RecruitingPlugin;
 use crate::spells::SpellsPlugin;
@@ -65,7 +66,7 @@ impl PluginGroup for GamePlugins {
             .add(FleePlugin)
             .add(GrowthPlugin)
             .add(HarvestPlugin)
-            .add(TradePlugin)
+            .add(PeddlerPlugin)
             .add(ManaPlugin)
             .add(GamePlugin)
             .add(StagePlugin)

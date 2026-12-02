@@ -11,6 +11,9 @@ defenders to protect the warp crystal.
 One four-minute level is playable with tomatoes, green ants and Knight Bunnies. The farmer can plant, harvest,
 sell, eat tomatoes and cast Growth Boost. Balance and visuals are still experimental.
 
+To sell, press `S` to pack the peddler's cargo: up/down selects goods, left/right sets the quantity,
+Enter sends, and Esc cancels. Farming continues. Gold arrives on return; hiring is unavailable while he is away.
+
 - Menu: choose a difficulty with the buttons or `1`, `2` and `3`.
 - Level: right-click to walk, plant or harvest; `G` casts Growth Boost, `E` eats, `S` sells, and `K` then
   left-click hires a Knight Bunny.
@@ -27,6 +30,13 @@ for other distributions.
 cargo run --features dev   # development: faster rebuilds, asset hot reloading
 cargo run --release        # optimized build
 ```
+
+### Local browser preview
+
+With Docker and Compose installed, run `docker compose up --build` and open
+[localhost:8080](http://localhost:8080). The first build compiles Bevy for WebAssembly and may take a while.
+The preview uses the same game and assets as the desktop build. After editing either, stop with Ctrl+C and run
+the same command again. Run `docker compose down` to remove the preview container and network.
 
 ## Checks
 
@@ -46,4 +56,5 @@ The ward lies beneath crops and marks defended ground, not the reach of a melee 
 
 - [`AGENTS.md`](AGENTS.md): how we work, the delivery workflow, and the Rust and Bevy conventions.
 - [`REVIEW.md`](REVIEW.md): review rules and risk levels.
-- `docs/designs/`: approved designs. `docs/adr/`: architecture decisions.
+- [Game design document](docs/GDD.md): current game direction.
+- [Feature designs](docs/superpowers/specs/): what each change set out to do. `docs/adr/`: architecture decisions.

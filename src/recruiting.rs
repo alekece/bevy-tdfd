@@ -16,6 +16,7 @@ use crate::map::Peddler;
 use crate::mechanics::guard::{Guard, GuardArea};
 use crate::mechanics::movement::{Bounds, Home};
 use crate::mechanics::trade::{Gold, Trade};
+use crate::peddler::{PeddlerTrip, ShipmentSelection};
 use crate::stage::CursorGround;
 
 /// Whether the player is choosing where to place a defender.
@@ -101,8 +102,8 @@ fn request_placement(
 
 fn begin_placement(
     _: On<BeginPlacement>,
-    gold: Single<&Gold, With<Farmer>>,
-    trade: Single<&Trade, With<Peddler>>,
+    gold: Single<&Gold, (With<Farmer>, Without<ShipmentSelection>)>,
+    trade: Single<&Trade, (With<Peddler>, Without<PeddlerTrip>)>,
     mut placement: ResMut<Placement>,
 ) {
     let Some((defender, price)) = trade.sells.iter().next() else {
@@ -141,8 +142,8 @@ fn place_on_click(
 fn place_defender(
     event: On<PlaceDefender>,
     mut commands: Commands,
-    mut gold: Single<&mut Gold, With<Farmer>>,
-    trade: Single<&Trade, With<Peddler>>,
+    mut gold: Single<&mut Gold, (With<Farmer>, Without<ShipmentSelection>)>,
+    trade: Single<&Trade, (With<Peddler>, Without<PeddlerTrip>)>,
     recipes: Res<Recipes>,
     visuals: Res<RecipeVisuals>,
     mut placement: ResMut<Placement>,

@@ -51,6 +51,8 @@
             effect: (stat: GrowthRate, multiplier: 3.0, duration: "15s"),
         ),
     },
+    // Level time away before the peddler returns with payment for the selected cargo.
+    peddler: (trip_duration: "10s"),
     // Gold per item. The peddler buys harvested crops and sells defenders; `K` offers the first one.
     trade: (
         buys: {"tomato": 5},

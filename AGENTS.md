@@ -29,10 +29,15 @@ Top Dungeon Farmer Defense is a cozy low-poly 3D tower defense with farming, bui
 
 ## Documentation and Development Workflow
 
-- `README.md` is for humans discovering the project: what the game is, its current status, how to install, run and check it, and where the deeper docs live. Keep it short and scannable, like the READMEs of Bevy or ripgrep. It is not a changelog, a design document or a list of every system. Details go in `docs/designs/`, `docs/adr/` or module docs, and the README links to them. Update it in the same change whenever setup, controls, status or features a player would notice change.
-- `docs/designs/` holds approved designs, committed. Update an evolving design in place after approved changes; Git keeps the history.
+- `README.md` introduces the game, its status, how to run and check it, and where the deeper docs live.
+  Keep it short and scannable, not a changelog or a list of every system. Update it when setup, controls,
+  status or player-visible features change.
+- [The game design document](docs/GDD.md) describes the current game direction. Update it when that direction changes
+  with the maintainer's approval.
+- Use the approved feature design during implementation and review. After the implementation PR merges, consult
+  the design for past rationale, not as a requirement for later work. Do not rewrite it to match later decisions.
 - `docs/adr/` records significant architectural decisions (for example level authoring, physics, UI stack), their alternatives and consequences. Not one per dependency.
-- `docs/plans/` holds implementation plans in the worktree. Git ignores it; permanent documents never link to plans.
+- Like feature designs, merged implementation plans record past work rather than setting requirements for new changes.
 - Do not add duplicate harness-specific guidance. This file is the shared policy.
 
 ### Superpowers delivery workflow
@@ -47,7 +52,7 @@ Top Dungeon Farmer Defense is a cozy low-poly 3D tower defense with farming, bui
 8. Always squash-merge, never merge locally. Low risk: once CI is green and no blocking finding or open user thread remains, recommend merging and wait for the user's approval. Medium and high: request the user's explicit approval.
 9. After a PR merges, remove its worktree, local branch and remote branch, provided no uncommitted work needs preserving.
 
-These rules take precedence over skill defaults, including those that allow implementation without a worktree, local merges, or designs and plans under `docs/superpowers/`.
+These rules take precedence over skill defaults that allow implementation without a worktree or local merges.
 
 ## Bevy Guidance
 
@@ -65,13 +70,20 @@ These rules shape every other Bevy rule below. When a Rust rule seems to conflic
 - A temporary change to a number (a boost, a slow, a meal) is a modifier entity on a `Stat<S>`, not a copy of the number with its own timer.
 - Generic plugins live under `src/mechanics/`; game plugins live at the top of `src/`.
 - Spawning copies recipe values into components. Hot reload changes future spawns and restarted levels, never the state of live entities.
-- Content in an approved design under `docs/designs/` is not hypothetical: when a step touches a behaviour, shape it for the designed variants of that step's content (for example `Targets` with `Only` and `Anyone` even if only `Only` ships). Do not build behaviours the step does not touch.
+- Design from the data a system reads and writes, not from a one-to-one translation of game concepts into types.
+  For example, movement needs a speed and a destination, not the identity of the creature that moves.
+  Prefer the reusable form when it costs little or nothing. Do not add unused variants or abstractions just to
+  anticipate another use or avoid a plugin dependency.
 
 ### Plugins and boundaries
 
+- When several small mechanics are used together, consider a Bevy `PluginGroup` if naming the combination makes the
+  setup easier to understand. For example, a combat group could register health and melee without owning either
+  mechanic's rules. Keep shared plugins registered once; leave a short, clear list alone.
 - One plugin per gameplay responsibility (map, movement, melee, farmer, waves, trade, ...), in its own module. A plugin owns its components, resources, messages and systems, and registers them all in its `build`.
 - Plugins talk through a small set of shared components (`Health`, ...), messages, observers, states and system sets; never by querying another plugin's private components. A concept two plugins need moves to a shared module.
-- Prefer independent, reusable plugins over interdependent ones. Each plugin exposes a clear public surface others can hook into (components, messages, events, system sets). Generic plugins are configured through their constructor or data instead of hard-coding the content they serve. Make configurable what actually varies between its real uses, including the designed variants of the current step's content.
+- Give each plugin a clear public surface: components, messages, events or system sets. Use data or a constructor
+  parameter for values that actually vary. Depend on another plugin's public surface when the behaviour needs it.
 - When a plugin needs another one, it depends only on that plugin's public surface and says so in its `//!` overview.
 - Keep `main.rs` to app setup: window, default plugins and the list of game plugins.
 - Gate debug-only plugins (inspector, gizmos, cheats) behind the `dev` feature.

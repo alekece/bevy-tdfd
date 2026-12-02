@@ -15,7 +15,7 @@ use crate::mechanics::mana::Mana;
 use crate::mechanics::trade::Gold;
 use crate::recruiting::Placement;
 
-const CONTROLS: &str = "Right click: walk, plant or harvest  |  G: Growth Boost  |  E: eat  |  S: sell  |  K + left click: hire";
+const CONTROLS: &str = "Right click: walk, plant or harvest  |  G: Growth Boost  |  E: eat  |  S: ship goods  |  K + left click: hire";
 
 /// The text showing the player's resources.
 #[derive(Component, Debug)]
