@@ -30,11 +30,11 @@ Top Dungeon Farmer Defense is a cozy low-poly 3D tower defense with farming, bui
 ## Documentation and Development Workflow
 
 - `README.md` is for humans discovering the project: what the game is, its current status, how to install, run and check it, and where the deeper docs live. Keep it short and scannable, like the READMEs of Bevy or ripgrep. It is not a changelog, a design document or a list of every system. Details go in `docs/designs/`, `docs/adr/` or module docs, and the README links to them. Update it in the same change whenever setup, controls, status or features a player would notice change.
-- Keep the current game design in `docs/designs/`. Update it in place when an approved change alters game direction.
-- Commit new feature designs under `docs/designs/history/`. The implementer and reviewer use the feature's approved
+- [The game design document](docs/GDD.md) describes the current game direction. Update it when that direction changes
+  with the maintainer's approval.
+- Commit feature designs directly under `docs/designs/`. The implementer and reviewer use the feature's approved
   design to check that change. Once the implementation PR merges, the design is a historical record, not a requirement
-  for later work. Consult it for past rationale; do not update it to match later decisions. This also applies to
-  older feature designs outside `history/`.
+  for later work. Consult it for past rationale; do not update it to match later decisions.
 - `docs/adr/` records significant architectural decisions (for example level authoring, physics, UI stack), their alternatives and consequences. Not one per dependency.
 - `docs/plans/` holds implementation plans in the worktree. Git ignores it; permanent documents never link to plans.
 - Do not add duplicate harness-specific guidance. This file is the shared policy.

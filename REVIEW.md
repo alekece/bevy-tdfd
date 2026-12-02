@@ -39,7 +39,8 @@ Classify from the list of changed files (`gh pr diff --name-only`), not from the
 
 - **High:** `.github/`, `Cargo.toml` and `Cargo.lock`, agent instruction files (`AGENTS.md`, `CLAUDE.md` at any depth, `REVIEW.md`, `.github/skills/`), and save-data formats once they exist.
 - **Low:** only when every changed file is on this list: `README.md`, documentation under `docs/` other than the documents below, test files, `assets/CREDITS.md`, and art or audio files (models, textures, sounds, music, Blender sources).
-- **Medium:** everything else, including all game code, shaders, data assets under `assets/data/` (they change balance), and `docs/designs/` and `docs/adr/`, which need the user's approval anyway.
+- **Medium:** everything else, including all game code, shaders, and data assets under `assets/data/` (they change
+  balance). `docs/GDD.md`, `docs/designs/`, and `docs/adr/` are also medium risk and need the user's approval.
 
 The highest level any changed file reaches wins. The PR takes the higher of the author's and the reviewer's level. When unsure, choose the higher level.
 
