@@ -215,6 +215,57 @@ mod tests {
     }
 
     #[test]
+    fn indicator_tracks_valid_and_blocked_placement_then_hides_without_a_hit() {
+        let mut app = territory_app();
+
+        app.init_asset::<TerritoryMaterial>()
+            .init_resource::<IndicatorAssets>()
+            .add_systems(Update, show_territory)
+            .insert_resource(Placement::Placing {
+                defender: "guard".into(),
+            });
+        let indicator = app
+            .world_mut()
+            .spawn((
+                TerritoryIndicator,
+                Visibility::Hidden,
+                Transform::default(),
+                MeshMaterial3d::<TerritoryMaterial>::default(),
+            ))
+            .id();
+        let assets = app.world().resource::<IndicatorAssets>();
+
+        for (cursor, line) in [
+            (Vec2::new(1.0, -2.0), assets.solid.clone()),
+            (Vec2::new(10.0, 3.0), assets.broken.clone()),
+        ] {
+            app.insert_resource(CursorGround(Some(cursor)));
+            app.update();
+            let entity = app.world().entity(indicator);
+
+            assert_eq!(entity.get::<Visibility>(), Some(&Visibility::Visible));
+            assert_eq!(
+                entity.get::<Transform>(),
+                Some(
+                    &Transform::from_xyz(cursor.x, GROUND_OVERLAY_HEIGHT, cursor.y)
+                        .with_scale(Vec3::splat(4.0))
+                )
+            );
+            assert_eq!(
+                entity.get::<MeshMaterial3d<TerritoryMaterial>>().unwrap().0,
+                line
+            );
+        }
+
+        app.insert_resource(Placement::Idle);
+        app.update();
+        assert_eq!(
+            app.world().get::<Visibility>(indicator),
+            Some(&Visibility::Hidden)
+        );
+    }
+
+    #[test]
     fn idle_territory_requires_a_defender_hit_and_stays_at_its_post() {
         let mut app = territory_app();
         let guard = app
