@@ -187,15 +187,17 @@ to wake and heal a downed guardian. Eaters do not have to stop and duel every gu
 
 | Defender | Role |
 |---|---|
-| Knight Bunny | Always black-furred. The first and cheapest defender. Carries a wooden hammer with a small side spike. |
+| Knight Bunny | Always black-furred, with red eyes. The first and cheapest defender. Carries a wooden mallet. |
 | Wolf | A stronger fighter. |
-| Red Bear | Red-furred and upright. Grows bigger and stronger over time or with kills. |
+| Red Bear | Red-furred, violet-eyed and upright. Grows bigger and stronger over time or with kills. |
 | Poison bee | Slows groups of enemies with poison. |
 | Dragon | Later: an expensive premium defender placed anywhere. |
 
 The Knight Bunny has the same compact body and long bare ears as the rabbit farmhands, without a shield,
-cap or cape. The Red Bear carries a plain, straight wooden stick that can lengthen on demand. At rest it looks
-like an ordinary walking stick.
+cap or cape. Its mallet head is a short wooden cylinder set crosswise on the handle. One circular end is flat;
+a small tapered wooden peg sticks straight out from the center of the opposite end, not from the handle.
+The Red Bear carries a plain, straight wooden stick that can lengthen on demand. At rest it looks like an
+ordinary walking stick.
 
 The crystal is unguarded unless the player defends it.
 
@@ -239,7 +241,8 @@ Later feature: raises stats such as strength.
 The peddler sells the farm's goods on lower floors and recruits Knight Bunnies. The shipment is a
 prototype feature; returned bonus items, bodyguard combat, ranks and luck are later features.
 
-- The cat packs cargo into a magical storage bag. He has no fixed shop or market stall.
+- The green-eyed cat gathers his cargo in a soft, magical cloth sack and pulls its drawstrings closed.
+  He has no fixed shop or market stall.
 - Handing over goods removes only the chosen cargo from inventory. Starting gold and gold from earlier
   trips remain in the purse; the expected payment is not spendable until the cat gets back.
 - While he is away he cannot accept more cargo or recruit defenders. A timer shows when he returns.
@@ -247,8 +250,8 @@ prototype feature; returned bonus items, bodyguard combat, ranks and luck are la
 - On the map he follows the farmer and paw-boxes any monster in a small area around him: the farmer's
   little bodyguard. While the peddler is away, the farmer is unprotected.
 - Click the peddler, or use a small menu, to sell and send him away.
-- **Rank** (bronze → silver → gold) comes from the total gold he has paid across all levels. Higher
-  ranks buy more crops and find more and better items.
+- **Rank** (bronze → silver → gold) comes from the total gold he has paid across all levels. A badge centered
+  at the neck of his cape shows his rank by its metal. Higher ranks buy more crops and find more and better items.
 - A **luck roll** on every trip means even a bronze peddler sometimes brings back something excellent.
 - Later: ambushes on his trips, and paying for an escort.
 
