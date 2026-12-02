@@ -36,10 +36,11 @@ cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
 ```
 
-## Guard territory
+## Defender Area
 
-When placing a Knight Bunny, a solid gold ring marks its territory; a broken red ring means the spot
-is blocked. After hiring, hover the bunny to see its territory around the original post.
+Each Knight Bunny's Defender Area stays marked on the ground, even when the bunny leaves its post.
+Hover the bunny to brighten its ring. While hiring, a broken terracotta ring marks a blocked spot.
+The ward lies beneath crops and marks defended ground, not the reach of a melee attack.
 
 ## Documentation
 
