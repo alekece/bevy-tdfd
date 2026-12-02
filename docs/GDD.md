@@ -52,8 +52,9 @@ return. Gold buys defenders and care for them. Later, cooking and offerings give
 ### Map
 
 - Viewed from above at an angle; the player clicks to select and place.
-- Spawners connect to the **warp crystal** through one or more paths. One path is easy to defend; with
-  several, enemies choose a route.
+- Spawners connect to the **warp crystal** through one or more paths. Give the crystal a tall, luminous silhouette
+  so the player can pick out the destination at gameplay distance. One path is easy to defend; with several,
+  enemies choose a route.
 - **Walls are level terrain**, not purchases. They shape the paths. The map is mostly planting beds and
   paths.
 - A **planting bed** is a level-authored patch of soil with rows of planting spots, not a single plant.
@@ -61,11 +62,13 @@ return. Gold buys defenders and care for them. Later, cooking and offerings give
   their crops. The planting grid doesn't restrict where enemies can walk.
 - **Defenders** can be placed freely, not just on marked pads. Leave room between beds and bends for several
   substantial Defender Areas. A post should guard a stretch of lane, not just the ground beneath the animal.
-- **Shared coverage (design target):** aim for a cumulative overlap budget of 30% of each defender's own area.
-  Check both the new defender and every affected neighbor: if one has already spent 25%, a third defender can
-  use at most its remaining five percentage points. Several defenders can protect a choke point, but cannot
-  stack their entire territories. Placement shows the verdict. Plants can grow inside any Defender Area.
-  The current prototype still rejects all overlap.
+- **Shared coverage (design target):** each defender has its own tolerance for sharing its area. A solitary
+  defender can allow no overlap; two defenders that are incompatible cannot share ground even if they have
+  budget left. A placement must respect the newcomer and every affected neighbor.
+  For example, a defender that allows 30% total overlap and already shares 25% of its area has five percentage
+  points left, not another 30% for each neighbor. Compatible defenders can cover a choke point together.
+  The percentages are balance choices, not a universal rule. The current prototype still rejects all overlap.
+  Placement shows the verdict. Plants can grow inside any Defender Area.
 
 ### Start
 
@@ -182,7 +185,7 @@ to wake and heal a downed guardian. Eaters do not have to stop and duel every gu
 |---|---|
 | Knight Bunny | Always black-furred. The first and cheapest defender. Fights with a hammer. |
 | Wolf | A stronger fighter. |
-| Red Bear | Grows bigger and stronger over time or with kills. |
+| Red Bear | Walks upright on its hind legs with a wooden staff. Grows bigger and stronger over time or with kills. |
 | Poison bee | Slows groups of enemies with poison. |
 | Dragon | Later: an expensive premium defender placed anywhere. |
 
@@ -284,8 +287,8 @@ A wave-script event, zero or more per level, shown in advance on the timeline.
 ## Look and sound
 
 - Cozy, colorful low-poly 3D from an angled top-down camera. Ground, paths, crops, trees, buildings, farmers,
-  defenders and enemies share the same faceted geometry and matte cartoon shading. At gameplay distance, a bunny
-  reads by its ears and stance, not by realistic fur or a glossy face.
+  defenders and enemies share visible facets and matte cartoon shading. Soften corners on muzzles and paws
+  enough to read expressions; keep the ears and stance recognizable at gameplay distance without realistic fur.
 - Show abundance through long rows, not oversized produce: a tomato fits in the human farmer's hand.
   Leave open grass for defenders. The farm's tree is the Queen Bee's hive tree, not an apple orchard.
 - One shared palette and set of materials keeps the look consistent.
