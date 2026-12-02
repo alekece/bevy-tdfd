@@ -38,8 +38,8 @@ Top Dungeon Farmer Defense is a cozy low-poly 3D tower defense with farming, bui
   design to check that change. Once the implementation PR merges, the design is a historical record, not a requirement
   for later work. Consult it for past rationale; do not update it to match later decisions.
 - `docs/adr/` records significant architectural decisions (for example level authoring, physics, UI stack), their alternatives and consequences. Not one per dependency.
-- `docs/superpowers/plans/` holds implementation plans in the worktree. Git ignores it; permanent documents never
-  link to plans.
+- Keep implementation plans in `docs/superpowers/plans/` alongside the feature work they describe. Like feature
+  designs, merged plans record past work rather than setting requirements for new changes.
 - Do not add duplicate harness-specific guidance. This file is the shared policy.
 
 ### Superpowers delivery workflow
