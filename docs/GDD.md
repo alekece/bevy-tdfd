@@ -102,6 +102,8 @@ Each level has a wave script: which enemies, their color tier, their timing, and
 
 ### Ants
 
+- A soldier-ant head carries two hooked mandibles below the antennae. At gameplay distance, the open jaws and low,
+  forward stance distinguish a raider from the friendly farm insects without relying on its tier color.
 - Come from spawners, in growing numbers over time.
 - **Color is strength**, rising over time: green → blue → red → purple.
 - They always stop to attack; they never deal damage while walking past.
@@ -114,6 +116,8 @@ Each level has a wave script: which enemies, their color tier, their timing, and
 
 ### Locusts
 
+- Hooked chewing jaws, folded jumping legs and swept-back wings give the locust a sharper silhouette than the bee.
+  Model the wings with a few broad planes rather than detailed veins.
 - A flying family that ignores walls and paths. Same color tiers as ants.
 - Every defender can hit them; their difference is movement, not immunity.
 - Waves can mix ants and locusts.
@@ -291,7 +295,8 @@ A wave-script event, zero or more per level, shown in advance on the timeline.
   enough to read expressions; keep the ears and stance recognizable at gameplay distance without realistic fur.
 - Show abundance through long rows, not oversized produce: a tomato fits in the human farmer's hand.
   Leave open grass for defenders. The farm's tree is the Queen Bee's hive tree, not an apple orchard.
-- One shared palette and set of materials keeps the look consistent.
+- Match new models to the existing cast at the gameplay camera distance: use the same scale of facets and the
+  same matte palette. Distinguish a tougher enemy by posture and silhouette, not by adding finer surface detail.
 - Visual effects: cartoon shading, an enemy tier tint, the Red Bear's growth glow, range rings during
   placement, the Blue Moon.
 - Music: a light, ukulele-led farming theme that becomes more energetic during waves. The ukulele parts
