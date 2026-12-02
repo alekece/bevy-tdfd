@@ -34,9 +34,8 @@ Top Dungeon Farmer Defense is a cozy low-poly 3D tower defense with farming, bui
   status or player-visible features change.
 - [The game design document](docs/GDD.md) describes the current game direction. Update it when that direction changes
   with the maintainer's approval.
-- Commit feature designs under `docs/superpowers/specs/`. The implementer and reviewer use the feature's approved
-  design to check that change. Once the implementation PR merges, the design is a historical record, not a requirement
-  for later work. Consult it for past rationale; do not update it to match later decisions.
+- Use the approved feature design during implementation and review. After the implementation PR merges, consult
+  the design for past rationale, not as a requirement for later work. Do not rewrite it to match later decisions.
 - `docs/adr/` records significant architectural decisions (for example level authoring, physics, UI stack), their alternatives and consequences. Not one per dependency.
 - Keep implementation plans in `docs/superpowers/plans/` alongside the feature work they describe. Like feature
   designs, merged plans record past work rather than setting requirements for new changes.
