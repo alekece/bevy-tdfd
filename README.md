@@ -59,4 +59,5 @@ The ward lies beneath crops and marks defended ground, not the reach of a melee 
 - [`AGENTS.md`](AGENTS.md): how we work, the delivery workflow, and the Rust and Bevy conventions.
 - [`REVIEW.md`](REVIEW.md): review rules and risk levels.
 - [Game design document](docs/GDD.md): current game direction.
+- [Farm art references](art/references/): level visual target, scale lineup and character turnarounds.
 - [Feature designs](docs/superpowers/specs/): what each change set out to do. `docs/adr/`: architecture decisions.
