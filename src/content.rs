@@ -17,6 +17,7 @@ use std::collections::BTreeMap;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
+use crate::beds::PlantedArea;
 pub use crate::content::agent::AgentRecipe;
 pub use crate::content::crop::CropRecipe;
 pub use crate::content::effect::Effect;
@@ -89,17 +90,17 @@ impl Recipes {
         ))
     }
 
-    /// Plants the crop `id` at `position`, or nothing if there is no such recipe.
+    /// Plants the crop `id` in `area`, or nothing if there is no such recipe.
     pub fn spawn_crop(
         &self,
         commands: &mut Commands,
         visuals: &RecipeVisuals,
         id: &str,
-        position: Vec2,
+        area: PlantedArea,
     ) -> Option<Entity> {
         let recipe = self.crops.get(id)?;
 
-        Some(recipe.spawn(commands, visuals.crops.get(id), id, position))
+        Some(recipe.spawn(commands, visuals.crops.get(id), id, area))
     }
 }
 
@@ -262,6 +263,7 @@ pub mod testing {
     /// An edible crop that ripens after `growth_time`.
     pub fn crop(growth_time: Duration) -> CropRecipe {
         CropRecipe {
+            footprint: UVec2::ONE,
             health: 3.0,
             growth_time,
             harvest_yield: 1,

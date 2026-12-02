@@ -428,9 +428,6 @@ mod tests {
         )
         .unwrap();
 
-        let mut layout = layout();
-        layout.plots = vec![Vec2::ZERO];
-
         app.add_plugins((LevelFlowPlugin, HarvestPlugin, FarmerPlugin, ContentPlugin))
             .init_resource::<CursorGround>()
             .insert_resource(Farm::new(0).farmer)
@@ -441,7 +438,7 @@ mod tests {
             .insert_resource(difficulties)
             .insert_resource(timeline())
             .insert_resource(waves())
-            .insert_resource(layout)
+            .insert_resource(layout())
             .enter(GameState::Menu);
 
         app

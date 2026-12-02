@@ -15,8 +15,10 @@ To sell, press `S` to pack the peddler's cargo: up/down selects goods, left/righ
 Enter sends, and Esc cancels. Farming continues. Gold arrives on return; hiring is unavailable while he is away.
 
 - Menu: choose a difficulty with the buttons or `1`, `2` and `3`.
-- Level: right-click to walk, plant or harvest; `G` casts Growth Boost, `E` eats, `S` sells, and `K` then
-  left-click hires a Knight Bunny.
+- Right-click a free cell in a soil bed to plant, a ripe crop to harvest, or open ground to walk.
+  The gold preview shows the snapped footprint; red means planting is blocked. The preview hides while you
+  choose cargo. Rabbits harvest on their own.
+- `G` casts Growth Boost, `E` eats, `S` sells, and `K` then left-click hires a Knight Bunny.
 - Results: press `R` to return to the menu.
 
 ## Run

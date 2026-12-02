@@ -1,4 +1,4 @@
-// Prototype level: one path, three tomato plots, green ants and Knight Bunnies.
+// Prototype level: one path, three planting beds, green ants and Knight Bunnies.
 // Values are playtest defaults, not final balance. Edit while the game runs to hot reload them:
 // recipes (enemies, defenders, crops) change future spawns, every other section the next level.
 // Positions are (x, z) on the ground plane in world units; distances, radii and ranges are in world
@@ -17,7 +17,13 @@
     map: (
         crystal_health: 100.0,
         path: [(-9.0, -7.0), (-3.0, -7.0), (-3.0, 0.0), (4.0, 0.0), (4.0, 6.0), (8.0, 6.0)],
-        plots: [(-5.5, -4.5), (0.5, -2.5), (1.5, 2.5)],
+        // Minimum (x, z) corner of the soil. Each column (+x) and row (+z) spans one world unit.
+        // The farmer starts at work on the first bed's first cell.
+        beds: [
+            (origin: (-6.0, -6.0), columns: 2, rows: 4),
+            (origin: (-2.0, -4.0), columns: 5, rows: 3),
+            (origin: (-2.0, 1.0), columns: 5, rows: 2),
+        ],
         peddler: (7.5, -6.0),
         farmer_start: (-1.0, -4.5),
         rabbit_home: (-7.0, 3.0),
@@ -94,6 +100,8 @@
     },
     crops: {
         "tomato": (
+            // Occupied (columns, rows), starting with the cell under the cursor.
+            footprint: (1, 1),
             health: 3.0,
             growth_time: "25s",
             yield: 1,

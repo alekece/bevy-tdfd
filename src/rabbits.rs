@@ -120,7 +120,7 @@ fn spawn_rabbits(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::farmer::testing::{Farm, FarmApp, SECOND};
+    use crate::farmer::testing::{Farm, FarmApp, PLOT_A, SECOND};
     use crate::mechanics::targeting::{Tags, Target};
     use crate::testing::{STEP, TestApp};
 
@@ -133,6 +133,27 @@ mod tests {
         // Ten seconds to ripen, four to walk from home, one to harvest.
         app.advance_by(17 * SECOND);
         assert_eq!(app.held("a"), 1);
+    }
+
+    #[test]
+    fn two_helpers_claim_distinct_ripe_neighbors_without_an_order() {
+        let mut farm = Farm::new(2);
+        farm.rabbits.count = 2;
+        let mut app = farm.start();
+        app.advance_by(2 * SECOND);
+        // Both neighbors have ripened, but neither helper has reached its crop yet.
+        app.order_at(PLOT_A + Vec2::X).advance_by(12 * SECOND);
+        let targets: Vec<_> = app
+            .world_mut()
+            .query_filtered::<&Target, With<FarmerRabbit>>()
+            .iter(app.world())
+            .map(|target| target.0)
+            .collect();
+
+        assert_eq!(targets.len(), 2);
+        assert_ne!(targets[0], targets[1]);
+        app.advance_by(7 * SECOND);
+        assert_eq!(app.held("a"), 2);
     }
 
     #[test]
