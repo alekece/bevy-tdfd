@@ -193,6 +193,9 @@ to wake and heal a downed guardian. Eaters do not have to stop and duel every gu
 | Poison bee | Slows groups of enemies with poison. |
 | Dragon | Later: an expensive premium defender placed anywhere. |
 
+The hive bee does not attack the player's guardians at first. Its calm hover and honey-colored face look approachable;
+angular wings and a visible violet stinger hint at danger without giving it the lunging posture of a raider.
+
 The Knight Bunny has the same compact body and long bare ears as the rabbit farmhands, without a shield,
 cap or cape. Its mallet head is a short wooden cylinder set crosswise on the handle. One circular end is flat;
 a small tapered wooden peg sticks straight out from the center of the opposite end, not from the handle.
@@ -241,8 +244,8 @@ Later feature: raises stats such as strength.
 The peddler sells the farm's goods on lower floors and recruits Knight Bunnies. The shipment is a
 prototype feature; returned bonus items, bodyguard combat, ranks and luck are later features.
 
-- The green-eyed cat gathers his cargo in a soft, magical cloth sack and pulls its drawstrings closed.
-  He has no fixed shop or market stall.
+- The green-eyed cat wears a dark green cape. He gathers his cargo in a soft purple magical cloth sack and pulls
+  its drawstrings closed. He has no fixed shop or market stall.
 - Handing over goods removes only the chosen cargo from inventory. Starting gold and gold from earlier
   trips remain in the purse; the expected payment is not spendable until the cat gets back.
 - While he is away he cannot accept more cargo or recruit defenders. A timer shows when he returns.
