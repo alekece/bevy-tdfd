@@ -20,9 +20,10 @@ steps you ran and what you saw; never report success without them.
 ## Exercise the change
 
 Click the canvas, then use the controls in the [README](../../../README.md#current-prototype): `1`, `2` or `3` starts
-a level from the menu. Exercise the changed behavior and the nearby behavior it could break. For a visible change,
-compare what you see with the [art references](../../../art/references/README.md) and the GDD's
-[look and sound](../../../docs/GDD.md#look-and-sound), and report any deviation.
+a level from the menu. Exercise the changed behavior and the nearby behavior it could break. Check a visible change
+against the GDD's [look and sound](../../../docs/GDD.md#look-and-sound) principles. For a character, keep its
+identity from its [turnaround](../../../art/references/README.md#character-turnarounds): silhouette and colors. The
+farm visual target is concept art, not a layout to match.
 
 ## Capture evidence
 
