@@ -120,7 +120,7 @@ fn spawn_rabbits(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::farmer::testing::{Farm, FarmApp, PLOT_A, SECOND};
+    use crate::farmer::testing::{Farm, FarmApp, PLOT_A, PLOT_B, SECOND};
     use crate::mechanics::targeting::{Tags, Target};
     use crate::testing::{STEP, TestApp};
 
@@ -154,6 +154,33 @@ mod tests {
         assert_ne!(targets[0], targets[1]);
         app.advance_by(7 * SECOND);
         assert_eq!(app.held("a"), 2);
+    }
+
+    #[test]
+    fn a_rabbit_whose_crop_is_removed_harvests_another_one() {
+        let mut farm = Farm::new(2);
+        farm.rabbits.count = 1;
+        let mut app = farm.start();
+        let rabbit = app
+            .world_mut()
+            .query_filtered::<Entity, With<FarmerRabbit>>()
+            .single(app.world())
+            .unwrap();
+
+        // The first crop ripens at 11 s, the second at 13 s; the rabbit needs 4 s to walk over.
+        app.advance_by(2 * SECOND);
+        app.order_at(PLOT_B).advance_by(10 * SECOND);
+        let removed = app.world().get::<Target>(rabbit).unwrap().0;
+
+        app.remove_at(PLOT_A).advance_by(3 * SECOND / 2);
+        assert!(!app.crops().contains(&removed));
+        assert_ne!(
+            app.world().get::<Target>(rabbit).map(|target| target.0),
+            Some(removed)
+        );
+
+        app.advance_by(8 * SECOND);
+        assert_eq!(app.held("a"), 1);
     }
 
     #[test]
