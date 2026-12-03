@@ -17,6 +17,9 @@ use crate::recruiting::Placement;
 
 const CONTROLS: &str = "Right click: walk, plant or harvest  |  G: Growth Boost  |  E: eat  |  S: ship goods  |  K + left click: hire";
 
+/// Widest share of the window a top-corner panel may take, so panels in opposite corners never meet.
+pub const CORNER_PANEL_MAX_WIDTH: Val = Val::Percent(48.0);
+
 /// The text showing the player's resources.
 #[derive(Component, Debug)]
 struct ResourcesText;
@@ -45,6 +48,7 @@ fn spawn_hud(mut commands: Commands) {
             position_type: PositionType::Absolute,
             top: px(10),
             left: px(10),
+            max_width: CORNER_PANEL_MAX_WIDTH,
             flex_direction: FlexDirection::Column,
             row_gap: px(4),
             ..default()
