@@ -10,6 +10,7 @@ defenders to protect the warp crystal.
 
 One four-minute level is playable with tomatoes, green ants and Knight Bunnies. The farmer can plant, harvest,
 sell, eat tomatoes and cast Growth Boost. Balance and visuals are still experimental.
+The level is won once its timeline has run out and every enemy is gone; it is lost if the warp crystal breaks.
 
 To sell, press `S` to pack the peddler's cargo: up/down selects goods, left/right sets the quantity,
 Enter sends, and Esc cancels. Farming continues. Gold arrives on return; hiring is unavailable while he is away.
