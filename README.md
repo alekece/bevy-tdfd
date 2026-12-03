@@ -58,10 +58,17 @@ Each Knight Bunny's Defender Area stays marked on the ground, even when the bunn
 Hover the bunny to brighten its ring. While hiring, a broken terracotta ring marks a blocked spot.
 The ward lies beneath crops and marks defended ground, not the reach of a melee attack.
 
+## Working with agents
+
+Agents turn issues into PRs following [`AGENTS.md`](AGENTS.md). To have one look after open PRs, start
+Copilot CLI in this repository and run `/every 30m /steward`. It fixes failing checks, conflicts and review feedback,
+asks you about design questions, and never approves or merges. It runs while that session stays open.
+
 ## Documentation
 
 - [`AGENTS.md`](AGENTS.md): how we work, the delivery workflow, and the Rust and Bevy conventions.
 - [`REVIEW.md`](REVIEW.md): review rules and risk levels.
+- [Agent skills](.github/skills/): how agents verify a change in the game and look after open PRs.
 - [Game design document](docs/GDD.md): current game direction.
 - [Farm art references](art/references/): level visual target, scale lineup and character turnarounds.
 - [Feature designs](docs/superpowers/specs/): what each change set out to do. `docs/adr/`: architecture decisions.
