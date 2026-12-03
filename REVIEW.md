@@ -17,6 +17,9 @@ another design is not, by itself, a requirement.
 Report each finding with its location, severity, evidence, and whether it is confirmed or a hypothesis. Mark it
 **blocking** (must be fixed before merge) or **non-blocking**. Skip generic advice unrelated to the change.
 
+Name the class of a bug, not only the line, so the author fixes every instance. On a re-review, check only the new
+diff and never repeat a finding already reported.
+
 ## Risk levels
 
 These tiers and paths are specific to this repository. Classify from the files changed against the base branch, not
@@ -34,7 +37,8 @@ The highest level any changed file reaches wins. The PR takes the higher of the 
 When unsure, choose the higher level.
 
 Until approvals depend on risk, record in observe mode whether the change would still need the maintainer if low-risk
-changes merged without approval, and why. Those records decide whether to loosen approvals later.
+changes merged without approval, and why. After 10 merged PRs with that answer, the
+[audit](.github/skills/audit/SKILL.md) summary says whether to loosen approvals for low risk.
 
 ## After the PR opens
 
@@ -49,4 +53,5 @@ preserving.
 When the maintainer's feedback repeats across PRs, propose a rule citing both PRs. Engineering standards belong in
 `AGENTS.md`; review procedure belongs here; how to run and exercise the game belongs in the
 [verify skill](.github/skills/verify/SKILL.md); how to look after PRs belongs in the
-[steward skill](.github/skills/steward/SKILL.md). Add the rule only if the maintainer approves it.
+[steward skill](.github/skills/steward/SKILL.md); how to review existing code belongs in the
+[audit skill](.github/skills/audit/SKILL.md). Add the rule only if the maintainer approves it.

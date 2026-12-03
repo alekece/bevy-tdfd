@@ -48,7 +48,8 @@ merging stay with the maintainer.
    and get the fixes re-reviewed. If an essential check, required screenshot or clip, or independent review is missing,
    open a **draft** and say what would make it ready. If a blocker remains after three rounds, stop, open a draft and
    ask the maintainer about that blocker.
-5. Open the PR against `main`, filling in the [template](.github/PULL_REQUEST_TEMPLATE/) for its kind: `feature`,
+5. Run one security review on the final diff. Fix what it finds, or open a draft and ask the maintainer.
+6. Open the PR against `main`, filling in the [template](.github/PULL_REQUEST_TEMPLATE/) for its kind: `feature`,
    `fix`, `docs` or `chore`. If not independently reviewed, say so and rate it at least medium risk. Then stop.
 
 After local work finishes and no build or test is running, run `cargo clean` in this task's worktree only.
