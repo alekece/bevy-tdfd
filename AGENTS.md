@@ -44,11 +44,12 @@ merging stay with the maintainer.
 2. Before marking a player-visible change ready, put evidence **in the PR description** with a caption explaining it.
    Use a screenshot for static appearance and a short clip for motion or interaction.
 3. Simplify the diff: remove what the outcome does not need.
-4. Give a fresh reviewer the issue, diff, evidence and [review guide](REVIEW.md). Fix blockers, rerun affected checks
-   and get the fixes re-reviewed. If an essential check, required screenshot or clip, or independent review is missing,
-   open a **draft** and say what would make it ready. If a blocker remains after three rounds, stop, open a draft and
-   ask the maintainer about that blocker.
-5. Open the PR against `main`, filling in the [template](.github/PULL_REQUEST_TEMPLATE/) for its kind: `feature`,
+4. Run one security review on the diff and fix what it finds.
+5. Give a fresh reviewer the issue, diff, evidence and [review guide](REVIEW.md). Fix blockers, rerun affected checks
+   and get the fixes re-reviewed, passing the earlier findings along. If an essential check, required screenshot or
+   clip, or independent review is missing, open a **draft** and say what would make it ready. If a blocker remains
+   after three rounds, stop, open a draft and ask the maintainer about that blocker.
+6. Open the PR against `main`, filling in the [template](.github/PULL_REQUEST_TEMPLATE/) for its kind: `feature`,
    `fix`, `docs` or `chore`. If not independently reviewed, say so and rate it at least medium risk. Then stop.
 
 After local work finishes and no build or test is running, run `cargo clean` in this task's worktree only.
