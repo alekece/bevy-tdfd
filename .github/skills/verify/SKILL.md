@@ -43,3 +43,6 @@ is concept art, not a layout to match.
 - Keys do nothing until the canvas has focus.
 - 404 errors for `favicon.ico` and `*.meta` files in the console are expected.
 - The level clock runs in real time; the HUD shows when the next wave arrives.
+- GitHub rejects image uploads made with App tokens. Upload evidence with the maintainer's own login: plain
+  `gh pr edit <n> --body-file <body> --attach <file>`, not through `alekece-worker`. Everything else stays with
+  the worker.
