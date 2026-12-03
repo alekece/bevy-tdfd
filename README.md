@@ -48,7 +48,7 @@ cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
 ```
 
-On pull requests, `ci-green` reports whether all applicable CI checks passed. CI checks documentation diffs for
+On pull requests, `Required checks` reports whether all applicable CI checks passed. CI checks documentation diffs for
 whitespace errors and conflict markers. Changes outside Markdown and `docs/` also require all three Rust checks.
 A green check is not a review approval.
 

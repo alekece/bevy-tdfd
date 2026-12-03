@@ -81,8 +81,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --locked
 
-  ci-green:
-    name: ci-green
+  required-checks:
+    name: Required checks
     if: always()
     needs: [changes, fmt, clippy, test]
     runs-on: ubuntu-latest
