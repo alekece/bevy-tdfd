@@ -3,7 +3,7 @@ name: steward
 description: >-
   Look after this repository's open pull requests until they are ready for the maintainer: fix failing checks,
   merge conflicts and review feedback, escalate design questions, never approve or merge. Use for "steward",
-  "babysit", "watch CI", "look after my PRs", or on an /every loop.
+  "babysit", "watch CI", "look after my PRs", or on a schedule.
 ---
 
 # Look after open pull requests
@@ -19,7 +19,9 @@ with every piece of feedback answered:
 - **Failing checks:** read the failing job's log, reproduce it locally and fix the cause. When a failure clearly comes
   from outside the change, such as the runner or the network, rerun the failed jobs once instead.
 - **Conflicts:** merge `origin/main` into the branch and resolve them, keeping the intent of both sides.
-- **Review feedback:** fix what is clearly right; otherwise reply with your reason. Reply on each thread. Resolve a
+- **Review feedback:** fix what is clearly right; otherwise reply with your reason. Reply on each thread. Threads
+  whose first comment starts with `Important:` or `Nit:` come from the [review skill](../review/SKILL.md), which
+  resolves them on its next pass; answer them but leave resolving to it. Resolve another
   thread only when the fix is fully agreed and a fresh reviewer has checked it; leave questions open.
 - **Before pushing,** check the change as its creator would: the Rust checks for code, the
   [verify skill](../verify/SKILL.md) for visible changes, and a fresh reviewer on the new diff only.
