@@ -17,8 +17,8 @@ another design is not, by itself, a requirement.
 Report each finding with its location, severity, evidence, and whether it is confirmed or a hypothesis. Mark it
 **blocking** (must be fixed before merge) or **non-blocking**. Skip generic advice unrelated to the change.
 
-Name the class of a bug, not only the line, so the author fixes every instance. On a re-review, check only the new
-diff and never repeat a finding already reported.
+Name the class of a bug, not only the line, so the author fixes every instance. On a re-review, report each earlier
+finding as resolved or still open, and raise new findings only in the new diff.
 
 ## Risk levels
 

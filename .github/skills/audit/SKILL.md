@@ -8,13 +8,19 @@ description: >-
 
 # Audit the code on main
 
-Make one pass, then stop with a short summary. Open issues; never write code, propose features or change game
-direction. Deciding what to build stays with the maintainer.
+Make one pass, then stop with a short summary. Open issues and comments; never write code, propose features or change
+game direction. Deciding what to build stays with the maintainer.
+
+## Record the pass
+
+Each pass is logged on the open issue labeled `audit-summary`. If it is missing, or older than a week, write the
+[weekly summary](#weekly-summary) first; it closes the old issue and opens the next. When the pass ends, comment on
+that issue with the area reviewed and the issues opened, even when there were none.
 
 ## Review one area
 
-Pick the area least recently audited: a plugin, a module under `src/mechanics/`, or the CI and agent files. Earlier
-audit issues and summaries say which areas were covered. Review it on an up-to-date `main` against the
+Pick the area least recently audited according to those comments: a plugin, a module under `src/mechanics/`, or the
+CI and agent files. Review it in a worktree under `.worktrees/` on `origin/main` against the
 [engineering standards](../../../AGENTS.md#rust-and-bevy-principles):
 
 - bugs: a concrete input, state or ordering that gives a wrong result;
@@ -28,16 +34,19 @@ three issues per pass. Leave the GDD's later stages alone, and leave design ques
 
 ## Weekly summary
 
-If the last issue labeled `audit-summary` is a week old or missing, open a new one for the PRs merged since then:
+Close the previous `audit-summary` issue and open a new one covering the PRs by `alekece-worker[bot]` merged since:
 
-- per PR: hours waiting for the maintainer's approval after the PR was ready, fix pushes after the first review, and
-  whether it was later reverted;
-- the observe-mode answer in its Risk section, next to what the maintainer did: approved as is, asked for changes, or
-  reverted;
-- the areas audited and issues opened this week.
+- **wait:** hours from ready for review (the `ready_for_review` event, or creation if it never was a draft) to the
+  maintainer's approval;
+- **rounds:** pushes after the PR was ready, not counting merges of `main`;
+- **outcome:** approved as is, approved after asking for changes, reverted, or followed by a `bug` issue that names
+  the PR;
+- the observe-mode answer from its Risk section next to that outcome;
+- the areas audited this week, from the pass comments.
 
-Once 10 merged PRs have an observe-mode answer, say whether low-risk approvals could be loosened. Base it on whether
-every PR the agent called low risk was approved without changes. List the counterexamples.
+When 10 merged worker PRs have an observe-mode answer, say whether low-risk approvals could be loosened. Recommend it
+only if at least five of those PRs were answered "would not need the maintainer" and none of them was approved after
+changes, reverted or followed by a bug; otherwise list the counterexamples or say that evidence is still too thin.
 
 ## Summary
 
@@ -47,3 +56,4 @@ One line per issue opened and the area covered. If nothing was worth opening, sa
 
 - The `audit` and `audit-summary` labels may not exist yet; create them with `gh label create`.
 - A finding in code changed by an open PR belongs on that PR, not in a new issue.
+- PRs merged before the worker existed were authored by the maintainer and have no reviews; leave them out.
