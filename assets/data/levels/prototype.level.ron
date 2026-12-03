@@ -104,7 +104,7 @@
             movement: FollowPath,
             pursue: Some(0.65),
             melee: Some((damage: 2.0, range: 0.65, interval: "1500ms")),
-            visual: (shape: Sphere(radius: 0.35), color: (0.75, 0.12, 0.15)),
+            visual: (shape: Sphere(radius: 0.35), color: (0.5, 0.05, 0.1)),
         ),
         "purple_ant": (
             health: 12.0,
