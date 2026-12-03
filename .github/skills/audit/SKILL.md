@@ -20,8 +20,9 @@ that issue with the area reviewed and the issues opened, even when there were no
 ## Review one area
 
 Pick the area least recently audited according to the current summary and its pass comments: one cohesive part of
-the repository, such as a module or the CI and agent files. Review it in a worktree under `.worktrees/` on `origin/main`
-against the [engineering standards](../../../AGENTS.md#rust-and-bevy-principles):
+the repository, such as a module or the CI and agent files. Reuse an area name already in the summary; a part not
+listed yet counts as never audited. Review it in a worktree under `.worktrees/` on `origin/main` against the
+[engineering standards](../../../AGENTS.md#rust-and-bevy-principles):
 
 - bugs: a concrete input, state or ordering that gives a wrong result;
 - refactors the standards call for, where the code would be clearly simpler or safer;
