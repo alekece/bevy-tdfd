@@ -17,9 +17,9 @@ review is the latest one with that marker; other reviews, including bare replies
 threads are those whose first comment starts with `Important:` or `Nit:`. End each of your replies with the marker
 `<!-- review-skill reply -->`.
 
-Skip a PR when your last review covers its head commit and none of your unresolved threads has an unmarked reply
-newer than that review. When only threads changed, check them without posting a new review; only reviews count
-toward the round cap below.
+Skip a PR when your last review covers its head commit and every unresolved thread of yours ends with your own
+comment, its first comment or a marked reply. When only threads changed, check those whose last comment is someone
+else's, without posting a new review; only reviews count toward the round cap below.
 
 ## Each PR
 
