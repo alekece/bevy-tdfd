@@ -13,6 +13,7 @@ use crate::game::{
     Difficulty, GameSet, GameState, LevelClock, LevelOutcome, LevelStatus, SelectedDifficulty,
     Timeline,
 };
+use crate::hud::CORNER_PANEL_MAX_WIDTH;
 use crate::map::Crystal;
 use crate::mechanics::health::Health;
 use crate::waves::WaveScript;
@@ -221,6 +222,7 @@ fn spawn_timeline(mut commands: Commands) {
             position_type: PositionType::Absolute,
             right: px(10),
             top: px(10),
+            max_width: CORNER_PANEL_MAX_WIDTH,
             ..default()
         },
         DespawnOnExit(GameState::InLevel),
