@@ -1,7 +1,8 @@
 # Creating a pull request
 
 Start with the outcome in the GitHub issue. Deliver one change that leaves the game runnable. The creator's job ends
-when the PR is open; it does not include watching CI, handling later feedback, approving or merging the PR.
+when the PR is open. The [steward](.github/skills/steward/SKILL.md) handles CI and later feedback; approving and
+merging stay with the maintainer.
 
 ## From issue to change
 
@@ -37,19 +38,17 @@ when the PR is open; it does not include watching CI, handling later feedback, a
 ## Before opening the PR
 
 1. Verify the outcome, not just compilation. For code changes, run the [Rust checks](README.md#checks).
-   For gameplay changes also [run the game](README.md#run). For docs-only changes, check the affected instructions and
-   links. Never weaken a test to get a pass.
+   For gameplay or visible changes, also exercise them in the game with the
+   [verify skill](.github/skills/verify/SKILL.md). For docs-only changes, check the affected instructions and links.
+   Never weaken a test to get a pass.
 2. Before marking a player-visible change ready, put evidence **in the PR description** with a caption explaining it.
-   Use a screenshot for static appearance and a short clip for motion or interaction. Capture the build the change
-   affects; the [browser preview](README.md#local-browser-preview) is one option, not a requirement.
-3. Give a fresh reviewer the issue, diff, evidence and [review guide](REVIEW.md). Fix blockers, rerun affected checks
+   Use a screenshot for static appearance and a short clip for motion or interaction.
+3. Simplify the diff: remove what the outcome does not need.
+4. Give a fresh reviewer the issue, diff, evidence and [review guide](REVIEW.md). Fix blockers, rerun affected checks
    and get the fixes re-reviewed. If an essential check, required screenshot or clip, or independent review is missing,
    open a **draft** and say what would make it ready. If a blocker remains after three rounds, stop, open a draft and
    ask the maintainer about that blocker.
-4. Open the PR against `main` and link the issue. Describe the outcome, how to try it, the checks and their results.
-   Explain consequential choices and alternatives briefly. For a new plugin, explain what it owns and how it connects;
-   link a reference that explains the design. In **Review and risk**, give the risk level and reason, verdict, blockers
-   fixed and any remaining findings. If not independently reviewed, say so and rate it at least medium risk.
-   Then stop.
+5. Open the PR against `main`, filling in the [template](.github/PULL_REQUEST_TEMPLATE/) for its kind: `feature`,
+   `fix`, `docs` or `chore`. If not independently reviewed, say so and rate it at least medium risk. Then stop.
 
 After local work finishes and no build or test is running, run `cargo clean` in this task's worktree only.
