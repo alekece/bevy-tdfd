@@ -1,16 +1,23 @@
 //! Menu, level timeline and results.
 //!
-//! Owns the level's start and end transitions. It reads map, enemy and crystal state through public
-//! resources and components; the other gameplay plugins reset their own resources when a level
-//! starts. A level is won once its timeline has elapsed, every wave has spawned and no [`Enemy`]
-//! remains while the crystal stands; it is lost as soon as the crystal breaks.
+//! Owns the level's start and end transitions and the timeline panel: a line of text with the time
+//! and the level's phase above a bar spanning the whole [`Timeline`], with a cursor at the current
+//! time, the final sell window and one marker per wave of the [`WaveScript`], colored by its enemy
+//! recipe from [`Recipes`]. Waves due after the timeline's end sit at the end of the bar. The
+//! markers are spawned when the level starts, since its waves are fixed until the next level; each
+//! frame only moves the cursor and dims the waves that have spawned. It reads map, enemy and
+//! crystal state through public resources and components; the other gameplay plugins reset their
+//! own resources when a level starts. A level is won once its timeline has elapsed, every wave has
+//! spawned and no [`Enemy`] remains while the crystal stands; it is lost as soon as the crystal
+//! breaks.
 
+use std::fmt;
 use std::time::Duration;
 
 use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
 
-use crate::content::Enemy;
+use crate::content::{Enemy, Recipes};
 use crate::game::{
     Difficulty, GameSet, GameState, LevelClock, LevelOutcome, LevelStatus, SelectedDifficulty,
     Timeline,
@@ -18,10 +25,24 @@ use crate::game::{
 use crate::hud::CORNER_PANEL_MAX_WIDTH;
 use crate::map::Crystal;
 use crate::mechanics::health::Health;
-use crate::waves::WaveScript;
+use crate::waves::{Wave, WaveScript};
 
 const MENU_BACKGROUND: Color = Color::srgb(0.13, 0.18, 0.2);
 const BUTTON_COLOR: Color = Color::srgb(0.28, 0.44, 0.34);
+/// Width of the timeline panel, in pixels; [`CORNER_PANEL_MAX_WIDTH`] still caps it.
+const TIMELINE_WIDTH: f32 = 560.0;
+const TIMELINE_BACKGROUND: Color = Color::srgba(0.0, 0.0, 0.0, 0.45);
+/// Height of the timeline bar, in pixels.
+const TRACK_HEIGHT: f32 = 14.0;
+/// Space above and below the bar for the wave labels, in pixels.
+const LABEL_ROOM: f32 = 18.0;
+const TRACK_COLOR: Color = Color::srgb(0.22, 0.24, 0.26);
+const ELAPSED_COLOR: Color = Color::srgba(1.0, 1.0, 1.0, 0.25);
+const SELL_WINDOW_COLOR: Color = Color::srgb(0.86, 0.68, 0.28);
+const CURSOR_COLOR: Color = Color::WHITE;
+const WAVE_LABEL_COLOR: Color = Color::WHITE;
+/// Opacity of the marker of a wave that has spawned.
+const PASSED_ALPHA: f32 = 0.35;
 
 /// The result of the most recently played level.
 #[derive(Debug, Clone, Copy)]
@@ -57,6 +78,47 @@ struct DifficultyButton(Difficulty);
 #[derive(Component, Debug)]
 struct TimelineText;
 
+/// The line at the current time on the timeline bar.
+#[derive(Component, Debug)]
+struct TimelineCursor;
+
+/// The part of the timeline bar that has elapsed.
+#[derive(Component, Debug)]
+struct TimelineFill;
+
+/// A wave's tick or label on the timeline bar.
+#[derive(Component, Debug)]
+struct WaveMarker {
+    wave: Wave,
+    /// Color while the wave is still coming.
+    color: Color,
+}
+
+impl WaveMarker {
+    /// The marker's color at level time `elapsed`, dimmed once its wave has spawned.
+    fn color_at(&self, elapsed: Duration) -> Color {
+        if self.wave.is_due(elapsed) {
+            self.color.with_alpha(PASSED_ALPHA)
+        } else {
+            self.color
+        }
+    }
+}
+
+/// A wave's enemy count and name, for the player.
+struct WaveLabel<'a>(&'a Wave);
+
+impl fmt::Display for WaveLabel<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "{} {}",
+            self.0.count,
+            self.0.enemy.replace('_', " ")
+        )
+    }
+}
+
 #[derive(Component, Debug)]
 struct ResultsText;
 
@@ -74,7 +136,10 @@ impl Plugin for LevelFlowPlugin {
                 select_difficulty_key.run_if(in_state(GameState::Menu)),
             )
             .add_systems(OnEnter(GameState::InLevel), (reset_result, spawn_timeline))
-            .add_systems(Update, update_timeline.in_set(GameSet::Presentation))
+            .add_systems(
+                Update,
+                (update_timeline, update_timeline_bar).in_set(GameSet::Presentation),
+            )
             .add_systems(FixedUpdate, check_level_end.in_set(GameSet::Outcome))
             .add_systems(OnEnter(GameState::Results), spawn_results)
             .add_systems(Update, return_to_menu.run_if(in_state(GameState::Results)));
@@ -216,25 +281,167 @@ fn reset_result(mut result: ResMut<LevelResults>) {
     result.0 = None;
 }
 
-fn spawn_timeline(mut commands: Commands) {
-    commands.spawn((
-        Name::new("Level timeline"),
-        Pickable::IGNORE,
-        Node {
-            position_type: PositionType::Absolute,
-            right: px(10),
-            top: px(10),
-            max_width: CORNER_PANEL_MAX_WIDTH,
-            ..default()
-        },
-        DespawnOnExit(GameState::InLevel),
-        children![(
-            TimelineText,
+fn spawn_timeline(
+    mut commands: Commands,
+    timeline: Res<Timeline>,
+    waves: Res<WaveScript>,
+    recipes: Res<Recipes>,
+) {
+    let sell_window_start = timeline.fraction(timeline.sell_window_start());
+
+    commands
+        .spawn((
+            Name::new("Level timeline"),
             Pickable::IGNORE,
-            Text::default(),
-            TextFont::from_font_size(18.0)
-        )],
-    ));
+            Node {
+                position_type: PositionType::Absolute,
+                right: px(10),
+                top: px(10),
+                width: px(TIMELINE_WIDTH),
+                max_width: CORNER_PANEL_MAX_WIDTH,
+                flex_direction: FlexDirection::Column,
+                padding: UiRect::all(px(6)),
+                ..default()
+            },
+            BackgroundColor(TIMELINE_BACKGROUND),
+            DespawnOnExit(GameState::InLevel),
+        ))
+        .with_children(|panel| {
+            panel.spawn((
+                TimelineText,
+                Pickable::IGNORE,
+                Text::default(),
+                TextFont::from_font_size(18.0),
+            ));
+            panel
+                .spawn((
+                    Name::new("Timeline bar"),
+                    Pickable::IGNORE,
+                    Node {
+                        width: percent(100),
+                        height: px(TRACK_HEIGHT),
+                        margin: UiRect::vertical(px(LABEL_ROOM)),
+                        ..default()
+                    },
+                    BackgroundColor(TRACK_COLOR),
+                ))
+                .with_children(|bar| {
+                    bar.spawn((
+                        Pickable::IGNORE,
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: percent(sell_window_start * 100.0),
+                            width: percent((1.0 - sell_window_start) * 100.0),
+                            height: percent(100),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            overflow: Overflow::clip(),
+                            ..default()
+                        },
+                        BackgroundColor(SELL_WINDOW_COLOR),
+                        children![(
+                            Pickable::IGNORE,
+                            Text::new("sell"),
+                            TextFont::from_font_size(11.0),
+                            TextColor(Color::BLACK),
+                            TextLayout::no_wrap(),
+                        )],
+                    ));
+                    bar.spawn((
+                        TimelineFill,
+                        Pickable::IGNORE,
+                        Node {
+                            position_type: PositionType::Absolute,
+                            width: percent(0),
+                            height: percent(100),
+                            ..default()
+                        },
+                        BackgroundColor(ELAPSED_COLOR),
+                    ));
+
+                    for (index, wave) in waves.waves().iter().enumerate() {
+                        let fraction = timeline.fraction(wave.at);
+                        let color = recipes
+                            .enemies
+                            .get(&wave.enemy)
+                            .map_or(Color::WHITE, |recipe| recipe.visual.color.into());
+                        // Alternating rows keeps the labels of close waves apart.
+                        let label_top = if index % 2 == 0 {
+                            px(-LABEL_ROOM)
+                        } else {
+                            px(TRACK_HEIGHT + 2.0)
+                        };
+                        // Labels in the second half grow leftward so they stay on the panel.
+                        let (label_left, label_right) = if fraction > 0.5 {
+                            (Val::Auto, px(3))
+                        } else {
+                            (px(3), Val::Auto)
+                        };
+
+                        bar.spawn((
+                            Name::new("Wave marker"),
+                            Pickable::IGNORE,
+                            Node {
+                                position_type: PositionType::Absolute,
+                                left: percent(fraction * 100.0),
+                                height: percent(100),
+                                ..default()
+                            },
+                            children![
+                                (
+                                    WaveMarker {
+                                        wave: wave.clone(),
+                                        color,
+                                    },
+                                    Pickable::IGNORE,
+                                    Node {
+                                        position_type: PositionType::Absolute,
+                                        left: px(-1.5),
+                                        top: px(-4),
+                                        width: px(3),
+                                        height: px(TRACK_HEIGHT + 8.0),
+                                        ..default()
+                                    },
+                                    BackgroundColor(color),
+                                ),
+                                (
+                                    WaveMarker {
+                                        wave: wave.clone(),
+                                        color: WAVE_LABEL_COLOR,
+                                    },
+                                    Pickable::IGNORE,
+                                    Text::new(WaveLabel(wave).to_string()),
+                                    TextFont::from_font_size(12.0),
+                                    TextColor(WAVE_LABEL_COLOR),
+                                    TextLayout::no_wrap(),
+                                    Node {
+                                        position_type: PositionType::Absolute,
+                                        top: label_top,
+                                        left: label_left,
+                                        right: label_right,
+                                        ..default()
+                                    },
+                                ),
+                            ],
+                        ));
+                    }
+
+                    bar.spawn((
+                        TimelineCursor,
+                        Pickable::IGNORE,
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: percent(0),
+                            top: px(-6),
+                            width: px(3),
+                            height: px(TRACK_HEIGHT + 12.0),
+                            margin: UiRect::left(px(-1.5)),
+                            ..default()
+                        },
+                        BackgroundColor(CURSOR_COLOR),
+                    ));
+                });
+        });
 }
 
 fn update_timeline(
@@ -246,32 +453,20 @@ fn update_timeline(
     let elapsed = clock.elapsed();
     let time_label =
         |time: Duration| format!("{:02}:{:02}", time.as_secs() / 60, time.as_secs() % 60);
-    let next_waves = waves
+    let next_wave = waves
         .waves()
         .iter()
-        .filter(|wave| wave.at > elapsed)
-        .take(3)
-        .map(|wave| {
-            format!(
-                "{} {} at {}",
-                wave.count,
-                wave.enemy.replace('_', " "),
-                time_label(wave.at)
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("  |  ");
-    let next_waves = if next_waves.is_empty() {
-        "none".to_owned()
-    } else {
-        next_waves
-    };
+        .find(|wave| !wave.is_due(elapsed))
+        .map(|wave| format!("{} at {}", WaveLabel(wave), time_label(wave.at)));
     let phase = if timeline.is_complete(elapsed) && waves.is_finished(elapsed) {
         "Defeat the remaining enemies".to_owned()
     } else if elapsed >= timeline.sell_window_start() {
-        format!("Final sell window: {next_waves}")
+        match next_wave {
+            Some(next_wave) => format!("Final sell window, next wave: {next_wave}"),
+            None => "Final sell window".to_owned(),
+        }
     } else {
-        format!("Next waves: {next_waves}")
+        format!("Next wave: {}", next_wave.as_deref().unwrap_or("none"))
     };
 
     text.0 = format!(
@@ -279,6 +474,30 @@ fn update_timeline(
         time_label(elapsed),
         time_label(timeline.length),
     );
+}
+
+fn update_timeline_bar(
+    clock: Res<LevelClock>,
+    timeline: Res<Timeline>,
+    mut cursor: Single<&mut Node, With<TimelineCursor>>,
+    mut fill: Single<&mut Node, (With<TimelineFill>, Without<TimelineCursor>)>,
+    // Every UI node has a background, so the labels' text must be excluded.
+    mut ticks: Query<(&WaveMarker, &mut BackgroundColor), Without<Text>>,
+    mut labels: Query<(&WaveMarker, &mut TextColor)>,
+) {
+    let elapsed = clock.elapsed();
+    let position = percent(timeline.fraction(elapsed) * 100.0);
+
+    cursor.left = position;
+    fill.width = position;
+
+    for (marker, mut color) in &mut ticks {
+        color.set_if_neq(BackgroundColor(marker.color_at(elapsed)));
+    }
+
+    for (marker, mut color) in &mut labels {
+        color.set_if_neq(TextColor(marker.color_at(elapsed)));
+    }
 }
 
 fn check_level_end(
@@ -419,11 +638,16 @@ mod tests {
     }
 
     fn flow_app() -> App {
+        flow_app_with(waves())
+    }
+
+    fn flow_app_with(waves: WaveScript) -> App {
         let mut app = App::level();
 
         app.add_plugins((HealthPlugin, LevelFlowPlugin))
+            .init_resource::<Recipes>()
             .insert_resource(timeline())
-            .insert_resource(waves());
+            .insert_resource(waves);
         app.world_mut().spawn((
             Crystal,
             Health::new(100.0),
@@ -455,6 +679,78 @@ mod tests {
             .enter(GameState::Menu);
 
         app
+    }
+
+    /// Each wave label's text, text alpha and background alpha.
+    fn wave_labels(app: &mut App) -> Vec<(String, f32, f32)> {
+        let mut labels: Vec<_> = app
+            .world_mut()
+            .query_filtered::<(&Text, &TextColor, &BackgroundColor), With<WaveMarker>>()
+            .iter(app.world())
+            .map(|(text, color, background)| {
+                (text.0.clone(), color.0.alpha(), background.0.alpha())
+            })
+            .collect();
+        labels.sort_by(|first, second| first.0.cmp(&second.0));
+
+        labels
+    }
+
+    fn wave_tick_alphas(app: &mut App) -> Vec<f32> {
+        let mut alphas: Vec<_> = app
+            .world_mut()
+            .query_filtered::<&BackgroundColor, (With<WaveMarker>, Without<Text>)>()
+            .iter(app.world())
+            .map(|color| color.0.alpha())
+            .collect();
+        alphas.sort_by(f32::total_cmp);
+
+        alphas
+    }
+
+    #[test]
+    fn timeline_bar_marks_each_wave_and_dims_the_spawned_ones() {
+        let mut app = flow_app_with(WaveScript::from(vec![
+            Wave {
+                at: Duration::from_secs(1),
+                enemy: "green_ant".to_owned(),
+                count: 2,
+            },
+            Wave {
+                at: Duration::from_secs(3),
+                enemy: "a".to_owned(),
+                count: 1,
+            },
+        ]));
+        app.update();
+
+        assert_eq!(
+            wave_labels(&mut app),
+            [
+                ("1 a".to_owned(), 1.0, 0.0),
+                ("2 green ant".to_owned(), 1.0, 0.0)
+            ]
+        );
+        assert_eq!(wave_tick_alphas(&mut app), [1.0, 1.0]);
+
+        app.advance_by(Duration::from_secs(1));
+
+        assert_eq!(
+            wave_labels(&mut app),
+            [
+                ("1 a".to_owned(), 1.0, 0.0),
+                ("2 green ant".to_owned(), PASSED_ALPHA, 0.0)
+            ]
+        );
+        assert_eq!(wave_tick_alphas(&mut app), [PASSED_ALPHA, 1.0]);
+    }
+
+    #[test]
+    fn timeline_bar_has_no_markers_without_waves() {
+        let mut app = flow_app_with(WaveScript::default());
+        app.update();
+
+        assert!(wave_labels(&mut app).is_empty());
     }
 
     #[test]
