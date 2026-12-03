@@ -27,7 +27,8 @@ compare what you see with the [art references](../../../art/references/README.md
 ## Capture evidence
 
 - Screenshot the canvas element: one screenshot for a static change; for motion or interaction, frames at a fixed
-  interval joined into a clip with `convert -delay 30 -loop 0 frame-*.png clip.gif`.
+  interval named `frame-01.png`, `frame-02.png`, … and joined into a clip with
+  `convert -delay 30 -loop 0 frame-*.png clip.gif`.
 - Save evidence under `.playwright-mcp/`, which Git ignores, and attach it to the PR description. Caption it with
   what it shows and the commit it was taken from.
 

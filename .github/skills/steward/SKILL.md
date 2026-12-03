@@ -25,7 +25,11 @@ with every piece of feedback answered:
   [verify skill](../verify/SKILL.md) for visible changes, and a fresh reviewer on the new diff only.
 - **After each push,** comment on the PR: what changed, why, and the commit to revert to undo it.
 
-For PRs merged since the last pass, remove their worktree and local branch unless they hold uncommitted work.
+For PRs merged since the last pass, remove their worktree and their local and remote branches unless they hold
+uncommitted work.
+
+Dependabot maintains its own PRs and stops once someone else pushes to them. On a Dependabot PR, comment
+`@dependabot rebase` for a conflict and escalate anything else.
 
 ## Escalate instead of acting
 
@@ -36,7 +40,8 @@ Comment on the PR for the maintainer and move on when:
 - the fix needs a rule file: `.github/`, `AGENTS.md`, `REVIEW.md`, `CODEOWNERS` or a skill;
 - a security issue remains that you cannot resolve.
 
-Skip a PR whose latest comment is your own escalation.
+Skip a PR whose latest comment is your own escalation. Once the maintainer answers it, follow the answer, including
+a rule-file change they approve.
 
 Never approve, merge, close or force-push a PR, change branch rules, or start work from issues.
 
