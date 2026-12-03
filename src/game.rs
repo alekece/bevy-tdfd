@@ -78,12 +78,12 @@ impl DifficultySettings {
     }
 }
 
-/// The level timeline: waves happen before the final sell window, and the level is won when the
-/// whole timeline has elapsed.
+/// The level timeline: waves happen before the final sell window. The level cannot be won before
+/// the whole timeline has elapsed, and lasts longer while enemies remain.
 #[derive(Resource, Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Timeline {
-    /// Total level length, sell window included.
+    /// Shortest level length, sell window included.
     #[serde(with = "humantime_serde")]
     pub length: Duration,
     /// Quiet time at the end of the level to sell or eat the remaining crops.
@@ -97,7 +97,7 @@ impl Timeline {
         self.length.saturating_sub(self.sell_window)
     }
 
-    /// Whether the level has run its whole timeline at `elapsed`.
+    /// Whether the level has run its whole timeline, final sell window included, at `elapsed`.
     pub fn is_complete(&self, elapsed: Duration) -> bool {
         elapsed >= self.length
     }
