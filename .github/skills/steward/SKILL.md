@@ -19,7 +19,8 @@ with every piece of feedback answered:
 - **Failing checks:** read the failing job's log, reproduce it locally and fix the cause. When a failure clearly comes
   from outside the change, such as the runner or the network, rerun the failed jobs once instead.
 - **Conflicts:** merge `origin/main` into the branch and resolve them, keeping the intent of both sides.
-- **Review feedback:** fix what is clearly right; otherwise reply with your reason. Reply on each thread. Resolve a
+- **Review feedback:** fix what is clearly right; otherwise reply with your reason. Reply on each thread. Threads
+  from the [review skill](../review/SKILL.md) are resolved by its next review; leave them to it. Resolve another
   thread only when the fix is fully agreed and a fresh reviewer has checked it; leave questions open.
 - **Before pushing,** check the change as its creator would: the Rust checks for code, the
   [verify skill](../verify/SKILL.md) for visible changes, and a fresh reviewer on the new diff only.

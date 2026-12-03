@@ -1,6 +1,7 @@
 # Review Guide
 
-A fresh reviewer reads this guide **before the creator opens the PR**. Both use the same
+A fresh reviewer reads this guide **before the creator opens the PR**, and the
+[review skill](.github/skills/review/SKILL.md) reads it again on the open PR. All of them use the same
 [engineering standards](AGENTS.md#rust-and-bevy-principles).
 
 ## Code review
@@ -53,5 +54,6 @@ preserving.
 When the maintainer's feedback repeats across PRs, propose a rule citing both PRs. Engineering standards belong in
 `AGENTS.md`; review procedure belongs here; how to run and exercise the game belongs in the
 [verify skill](.github/skills/verify/SKILL.md); how to look after PRs belongs in the
-[steward skill](.github/skills/steward/SKILL.md); how to review existing code belongs in the
+[steward skill](.github/skills/steward/SKILL.md); how to review open PRs belongs in the
+[review skill](.github/skills/review/SKILL.md); how to review existing code belongs in the
 [audit skill](.github/skills/audit/SKILL.md). Add the rule only if the maintainer approves it.
