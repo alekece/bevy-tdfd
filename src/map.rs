@@ -22,7 +22,8 @@ const PATH_COLOR: Color = Color::srgb(0.72, 0.6, 0.42);
 const SOIL_COLOR: Color = Color::srgb(0.4, 0.26, 0.15);
 const SPAWNER_COLOR: Color = Color::srgb(0.2, 0.15, 0.1);
 const CRYSTAL_COLOR: Color = Color::srgb(0.35, 0.65, 1.0);
-const PEDDLER_COLOR: Color = Color::srgb(0.55, 0.35, 0.7);
+/// The peddler's body color; shipments derive his hover and away looks from it.
+pub const PEDDLER_COLOR: Color = Color::srgb(0.55, 0.35, 0.7);
 
 /// Where things are on the map. Positions are on the ground plane, in world units.
 #[derive(Resource, Debug, Clone, Deserialize)]
