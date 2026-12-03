@@ -58,4 +58,5 @@ One line per issue opened and the area covered. If nothing was worth opening, sa
 
 - The `audit` label may not exist yet; create it with `gh label create`.
 - A finding in code changed by an open PR belongs on that PR, not in a new issue.
-- Agent PRs are the ones with an observe-mode answer in their Risk section; leave the maintainer's own PRs out.
+- Agent PRs are those not authored by the code owner in `.github/CODEOWNERS`. Flag one whose Risk section has no
+  observe-mode answer, only the template's hint or nothing, instead of leaving it out.
