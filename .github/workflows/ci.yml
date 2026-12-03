@@ -2,14 +2,10 @@ name: CI
 
 on:
   pull_request:
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
+    # Retargeting a PR can change which checks apply without changing its head commit.
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
 
 permissions:
   contents: read
@@ -22,8 +18,33 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  changes:
+    name: Inspect changes
+    runs-on: ubuntu-latest
+    outputs:
+      rust: ${{ steps.scope.outputs.rust }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Check documentation and decide whether Rust checks apply
+        id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          git diff --check "$BASE" HEAD -- '*.md' docs/
+          # Count both sides of renames: moving code under docs/ is still a code change.
+          other_files=$(git diff --no-renames --name-only "$BASE" HEAD -- . ':(exclude)*.md' ':(exclude)docs/')
+          if [[ -n "$other_files" ]]; then
+            echo 'rust=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'rust=false' >> "$GITHUB_OUTPUT"
+          fi
+
   fmt:
     name: Rust format
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -35,6 +56,8 @@ jobs:
 
   clippy:
     name: Rust clippy
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -48,6 +71,8 @@ jobs:
 
   test:
     name: Rust tests
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -55,3 +80,23 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev libwayland-dev pkg-config
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --locked
+
+  required-checks:
+    name: Required checks
+    if: always()
+    needs: [changes, fmt, clippy, test]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require the expected CI results
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          RUN_RUST: ${{ needs.changes.outputs.rust }}
+          RUST_RESULTS: ${{ needs.fmt.result }} ${{ needs.clippy.result }} ${{ needs.test.result }}
+        run: |
+          echo "Scope: $CHANGES; Rust required: $RUN_RUST; format/clippy/test: $RUST_RESULTS"
+          test "$CHANGES" = success
+          case "$RUN_RUST" in
+            true)  test "$RUST_RESULTS" = 'success success success' ;;
+            false) test "$RUST_RESULTS" = 'skipped skipped skipped' ;;
+            *) exit 1 ;;
+          esac

@@ -48,6 +48,10 @@ cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
 ```
 
+On pull requests, `Required checks` reports whether all applicable CI checks passed. CI checks documentation diffs for
+whitespace errors and conflict markers. Changes outside Markdown and `docs/` also require all three Rust checks.
+A green check is not a review approval.
+
 ## Defender Area
 
 Each Knight Bunny's Defender Area stays marked on the ground, even when the bunny leaves its post.
