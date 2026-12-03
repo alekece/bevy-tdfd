@@ -2,7 +2,7 @@
 name: review
 description: >-
   Review open pull requests as an agent that did not write them, verify each finding, and post the verified ones as
-  tagged review threads. Use for "review open PRs", "review PR #n", or on an /every loop next to the steward.
+  tagged review threads. Use for "review open PRs", "review PR #n", or on a schedule next to the steward.
 ---
 
 # Review open pull requests

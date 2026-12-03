@@ -3,7 +3,7 @@ name: steward
 description: >-
   Look after this repository's open pull requests until they are ready for the maintainer: fix failing checks,
   merge conflicts and review feedback, escalate design questions, never approve or merge. Use for "steward",
-  "babysit", "watch CI", "look after my PRs", or on an /every loop.
+  "babysit", "watch CI", "look after my PRs", or on a schedule.
 ---
 
 # Look after open pull requests

@@ -60,15 +60,10 @@ The ward lies beneath crops and marks defended ground, not the reach of a melee 
 
 ## Working with agents
 
-Agents turn issues into PRs following [`AGENTS.md`](AGENTS.md). Three loops look after them, each in its own
-Copilot CLI session in this repository, and run while that session stays open:
-
-- `/every 30m /review` reviews each open PR and posts verified findings as threads. Start it on a different model
-  family from the one that writes the code, so it misses different things.
-- `/every 30m /steward` fixes failing checks, conflicts and review feedback, asks you about design questions, and
-  never approves or merges.
-- `/every 1d /audit` reviews code already on `main`, opens bug, refactor and test issues, and posts a weekly summary
-  of how PRs went.
+Agents turn issues into PRs following [`AGENTS.md`](AGENTS.md). Three recurring agents, defined as
+[skills](.github/skills/), look after them: **review** reviews each open PR on a different model family from the one
+that wrote it, **steward** handles failing checks, conflicts and review feedback without approving or merging, and
+**audit** reviews `main` and posts a weekly summary of how PRs went.
 
 ## Documentation
 
