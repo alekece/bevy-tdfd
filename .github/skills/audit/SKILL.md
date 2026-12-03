@@ -19,9 +19,9 @@ that issue with the area reviewed and the issues opened, even when there were no
 
 ## Review one area
 
-Pick the area least recently audited according to those comments: a plugin, a module under `src/mechanics/`, or the
-CI and agent files. Review it in a worktree under `.worktrees/` on `origin/main` against the
-[engineering standards](../../../AGENTS.md#rust-and-bevy-principles):
+Pick the area least recently audited according to the current summary and its pass comments: a plugin, a module
+under `src/mechanics/`, or the CI and agent files. Review it in a worktree under `.worktrees/` on `origin/main`
+against the [engineering standards](../../../AGENTS.md#rust-and-bevy-principles):
 
 - bugs: a concrete input, state or ordering that gives a wrong result;
 - refactors the standards call for, where the code would be clearly simpler or safer;
@@ -42,7 +42,8 @@ Close the previous `audit-summary` issue and open a new one covering the PRs by 
 - **outcome:** approved as is, approved after asking for changes, reverted, or followed by a `bug` issue that names
   the PR;
 - the observe-mode answer from its Risk section next to that outcome;
-- the areas audited this week, from the pass comments.
+- every area with the date it was last audited, carried over from the previous summary and updated from this
+  week's pass comments.
 
 When 10 merged worker PRs have an observe-mode answer, say whether low-risk approvals could be loosened. Recommend it
 only if at least five of those PRs were answered "would not need the maintainer" and none of them was approved after
