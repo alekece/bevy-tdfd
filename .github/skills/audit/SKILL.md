@@ -35,7 +35,7 @@ pass. Leave the GDD's later stages alone, and leave design questions to the main
 
 ## Weekly summary
 
-Close the previous `audit` issue and open a new one covering the PRs by `alekece-worker[bot]` merged since:
+Close the previous `audit` issue and open a new one covering the agent PRs merged since:
 
 - **wait:** hours from ready for review (the `ready_for_review` event, or creation if it never was a draft) to the
   maintainer's approval;
@@ -46,7 +46,7 @@ Close the previous `audit` issue and open a new one covering the PRs by `alekece
 - every area with the date it was last audited, carried over from the previous summary and updated from this
   week's pass comments.
 
-When 10 merged worker PRs have an observe-mode answer, say whether low-risk approvals could be loosened. Recommend it
+When 10 merged agent PRs have an observe-mode answer, say whether low-risk approvals could be loosened. Recommend it
 only if at least five of those PRs were answered "would not need the maintainer" and none of them was approved after
 changes, reverted or followed by a bug; otherwise list the counterexamples or say that evidence is still too thin.
 
@@ -58,4 +58,4 @@ One line per issue opened and the area covered. If nothing was worth opening, sa
 
 - The `audit` label may not exist yet; create it with `gh label create`.
 - A finding in code changed by an open PR belongs on that PR, not in a new issue.
-- PRs merged before the worker existed were authored by the maintainer and have no reviews; leave them out.
+- Agent PRs are the ones with an observe-mode answer in their Risk section; leave the maintainer's own PRs out.
