@@ -45,7 +45,7 @@ changes merged without approval, and why. After 10 merged PRs with that answer, 
 
 The [steward](.github/skills/steward/SKILL.md) fixes failing checks, conflicts and review feedback; it never approves
 or merges. Always squash-merge on GitHub, never locally. For low risk, recommend merging only once CI is green and no
-blocking finding or open user thread remains; wait for the maintainer's approval. Medium and high risk require explicit
+blocking finding or unresolved thread remains; wait for the maintainer's approval. Medium and high risk require explicit
 maintainer approval. After merge, remove the worktree and local and remote branches unless uncommitted work needs
 preserving.
 
