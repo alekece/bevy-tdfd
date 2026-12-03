@@ -74,3 +74,4 @@ open.
 - [Game design document](docs/GDD.md): current game direction.
 - [Farm art references](art/references/): level visual target, scale lineup and character turnarounds.
 - [Feature designs](docs/superpowers/specs/): what each change set out to do. `docs/adr/`: architecture decisions.
+<!-- codeowners test -->
