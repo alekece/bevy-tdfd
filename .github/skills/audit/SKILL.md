@@ -13,14 +13,14 @@ game direction. Deciding what to build stays with the maintainer.
 
 ## Record the pass
 
-Each pass is logged on the open issue labeled `audit-summary`. If it is missing, or older than a week, write the
+Each pass is logged on the open issue labeled `audit`. If it is missing, or older than a week, write the
 [weekly summary](#weekly-summary) first; it closes the old issue and opens the next. When the pass ends, comment on
 that issue with the area reviewed and the issues opened, even when there were none.
 
 ## Review one area
 
-Pick the area least recently audited according to the current summary and its pass comments: a plugin, a module
-under `src/mechanics/`, or the CI and agent files. Review it in a worktree under `.worktrees/` on `origin/main`
+Pick the area least recently audited according to the current summary and its pass comments: one cohesive part of
+the repository, such as a module or the CI and agent files. Review it in a worktree under `.worktrees/` on `origin/main`
 against the [engineering standards](../../../AGENTS.md#rust-and-bevy-principles):
 
 - bugs: a concrete input, state or ordering that gives a wrong result;
@@ -28,13 +28,13 @@ against the [engineering standards](../../../AGENTS.md#rust-and-bevy-principles)
 - game rules and invariants without a test.
 
 Open an issue only for a finding worth fixing now, with the file and line, the evidence, whether it is confirmed or a
-hypothesis, and the outcome a fix should reach. Label it `bug` or `enhancement` and add `audit`. Check open and
-closed issues first: skip a duplicate, and skip a kind of finding the maintainer closed as not planned. Open at most
-three issues per pass. Leave the GDD's later stages alone, and leave design questions to the maintainer.
+hypothesis, and the outcome a fix should reach. Label it `bug` or `enhancement`. Check open and closed issues first:
+skip a duplicate, and skip a kind of finding the maintainer closed as not planned. Open at most three issues per
+pass. Leave the GDD's later stages alone, and leave design questions to the maintainer.
 
 ## Weekly summary
 
-Close the previous `audit-summary` issue and open a new one covering the PRs by `alekece-worker[bot]` merged since:
+Close the previous `audit` issue and open a new one covering the PRs by `alekece-worker[bot]` merged since:
 
 - **wait:** hours from ready for review (the `ready_for_review` event, or creation if it never was a draft) to the
   maintainer's approval;
@@ -55,6 +55,6 @@ One line per issue opened and the area covered. If nothing was worth opening, sa
 
 ## Gotchas
 
-- The `audit` and `audit-summary` labels may not exist yet; create them with `gh label create`.
+- The `audit` label may not exist yet; create it with `gh label create`.
 - A finding in code changed by an open PR belongs on that PR, not in a new issue.
 - PRs merged before the worker existed were authored by the maintainer and have no reviews; leave them out.
