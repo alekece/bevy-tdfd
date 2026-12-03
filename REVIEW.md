@@ -1,30 +1,16 @@
 # Review Guide
 
-A fresh reviewer uses this guide alongside the [PR creator workflow](AGENTS.md).
+A fresh reviewer reads this guide **before the creator opens the PR**. Both use the same
+[engineering standards](AGENTS.md#rust-and-bevy-principles).
 
 ## Code review
 
-Start from the outcome in the issue and any approved design for the change. Use those sources for project-specific
-requirements. An existing implementation is not, by itself, a requirement.
+Compare the diff with the outcome in the issue and any approved design. Inspect affected callers and relevant
+edge cases. Examine the [creator's evidence](AGENTS.md#before-opening-the-pr): would it distinguish the requested
+behavior from the previous behavior? Identify what it leaves unverified.
 
-- **Evidence:** would the test or demonstration distinguish the requested behavior from the previous behavior?
-  Check relevant edge cases and existing callers. For a visible change, look at the captioned screenshot or clip.
-- **Composition and ownership:** flag shared behavior that branches on a caller's identity or reads another plugin's
-  private state. Adding a helper or data to shared behavior is fine; check its contract for all callers.
-- **Timing and lifetime:** could a different rendering frame rate or system order change the result? Could overlapping
-  queries panic, a stale entity reference break an interaction, or state survive its owner?
-- **Data boundaries:** malformed external data should produce a useful error. Where code shares data across a boundary
-  (such as the CPU and GPU), check that both sides agree on its layout and meaning.
-- **Cost:** flag repeated work on a hot path when you can identify the cost, such as recreating an asset every frame.
-- **Handoff:** check the [creator's evidence and explanation](AGENTS.md#before-opening-the-pr). When a change affects
-  setup, player behavior or asset attribution, check that the corresponding documentation is accurate.
-
-## Rust conventions enforced in this repository
-
-- No free functions outside Bevy systems, observers, run conditions and tests.
-- Variables named after the value they hold.
-- Blank lines around control flow, `let` groups and return expressions, except when the expression stands alone.
-- Within a file: constants, types, traits, implementations, plugin, then systems. Keep each type's impls under it.
+For a blocker, point to a concrete failure or an unmet requirement. An existing implementation or a preference for
+another design is not, by itself, a requirement.
 
 ## Findings
 
@@ -56,5 +42,5 @@ preserving.
 
 ## How this file grows
 
-When the maintainer's feedback on a PR repeats a point raised in an earlier PR, the agent proposes a one-line rule
-here, citing both PRs. It stays only if the maintainer approves it.
+When the maintainer's feedback repeats across PRs, propose a rule citing both PRs. Engineering standards belong in
+`AGENTS.md`; review procedure belongs here. Add the rule only if the maintainer approves it.

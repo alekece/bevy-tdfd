@@ -24,8 +24,15 @@ when the PR is open; it does not include watching CI, handling later feedback, a
   public components, messages or other explicit interfaces.
 - Make timing and ordering explicit where they affect the outcome. Gameplay should not depend on rendering frame rate.
   Control time and randomness in tests; use headless integration tests when the interaction between systems matters.
-- Follow the surrounding Rust conventions. Name things by their role, keep related statements together, and document
-  the contract a caller relies on. Prefer a small change that solves today's problem over a speculative abstraction.
+- Respect entity lifetimes and keep shared data layouts consistent across boundaries. Avoid recreating shared assets
+  on hot paths. Document the contract callers rely on. Prefer a small change over a speculative abstraction.
+
+### Rust conventions in this repository
+
+- Use free functions only for Bevy systems, observers, run conditions and tests.
+- Name variables for the values they hold. Group related statements; use blank lines around control flow, after
+  `let` groups and before return expressions, except when the expression stands alone.
+- Within a file: constants, types, traits, implementations, plugin, then systems. Keep each type's impls under it.
 
 ## Before opening the PR
 
