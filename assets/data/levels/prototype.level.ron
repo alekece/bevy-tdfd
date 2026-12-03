@@ -1,4 +1,4 @@
-// Prototype level: one path, three planting beds, green ants and Knight Bunnies.
+// Prototype level: one path, three planting beds, green and blue ants, and Knight Bunnies.
 // Values are playtest defaults, not final balance. Edit while the game runs to hot reload them:
 // recipes (enemies, defenders, crops) change future spawns, every other section the next level.
 // Positions are (x, z) on the ground plane in world units; distances, radii and ranges are in world
@@ -68,7 +68,7 @@
     waves: [
         (at: "15s", enemy: "green_ant", count: 2),
         (at: "45s", enemy: "green_ant", count: 3),
-        (at: "1m 30s", enemy: "green_ant", count: 4),
+        (at: "1m 30s", enemy: "blue_ant", count: 4),
     ],
     // Agents target entities by tag: every spawned entity is tagged with its category ("enemy",
     // "defender", "crop") and its id; the crystal is tagged "crystal". Earlier tags in `Only` win.
@@ -82,7 +82,39 @@
             // Stops this far from its target when walking up to it; `None` makes a stationary agent.
             pursue: Some(0.65),
             melee: Some((damage: 1.0, range: 0.65, interval: "1500ms")),
-            visual: (shape: Sphere(radius: 0.35), color: (0.1, 0.48, 0.16)),
+            visual: (shape: Sphere(radius: 0.35), color: (0.08, 0.38, 0.14)),
+        ),
+        // Color is strength: green, blue, red, then purple ants are tougher and bite harder. They share
+        // a speed so a stronger tier does not change when a wave reaches the crystal.
+        "blue_ant": (
+            health: 5.0,
+            speed: 2.0,
+            sight: 3.0,
+            targets: Only(["crop", "crystal"]),
+            movement: FollowPath,
+            pursue: Some(0.65),
+            melee: Some((damage: 1.5, range: 0.65, interval: "1500ms")),
+            visual: (shape: Sphere(radius: 0.35), color: (0.15, 0.3, 0.85)),
+        ),
+        "red_ant": (
+            health: 8.0,
+            speed: 2.0,
+            sight: 3.0,
+            targets: Only(["crop", "crystal"]),
+            movement: FollowPath,
+            pursue: Some(0.65),
+            melee: Some((damage: 2.0, range: 0.65, interval: "1500ms")),
+            visual: (shape: Sphere(radius: 0.35), color: (0.75, 0.12, 0.15)),
+        ),
+        "purple_ant": (
+            health: 12.0,
+            speed: 2.0,
+            sight: 3.0,
+            targets: Only(["crop", "crystal"]),
+            movement: FollowPath,
+            pursue: Some(0.65),
+            melee: Some((damage: 3.0, range: 0.65, interval: "1500ms")),
+            visual: (shape: Sphere(radius: 0.35), color: (0.42, 0.12, 0.62)),
         ),
     },
     defenders: {

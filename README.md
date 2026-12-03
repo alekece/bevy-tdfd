@@ -8,8 +8,9 @@ defenders to protect the warp crystal.
 
 ## Current prototype
 
-One four-minute level is playable with tomatoes, green ants and Knight Bunnies. The farmer can plant, harvest,
-sell, eat tomatoes and cast Growth Boost. Balance and visuals are still experimental.
+One four-minute level is playable with tomatoes, ants and Knight Bunnies. An ant's color shows its strength:
+green, then blue, red and purple. The farmer can plant, harvest, sell, eat tomatoes and cast Growth Boost.
+Balance and visuals are still experimental.
 
 To sell, press `S` to pack the peddler's cargo: up/down selects goods, left/right sets the quantity,
 Enter sends, and Esc cancels. Farming continues. Gold arrives on return; hiring is unavailable while he is away.
