@@ -19,11 +19,11 @@ steps you ran and what you saw; never report success without them.
 
 ## Exercise the change
 
-Click the canvas, then use the controls in the [README](../../../README.md#current-prototype): `1`, `2` or `3` starts
-a level from the menu. Exercise the changed behavior and the nearby behavior it could break. Check a visible change
-against the GDD's [look and sound](../../../docs/GDD.md#look-and-sound) principles. For a character, keep its
-identity from its [turnaround](../../../art/references/README.md#character-turnarounds): silhouette and colors. The
-farm visual target is concept art, not a layout to match.
+Click the canvas, then use the controls in the [README](../../../README.md#current-prototype). Exercise the changed
+behavior and the nearby behavior it could break. Check a visible change against the GDD's
+[look and sound](../../../docs/GDD.md#look-and-sound) principles. For a character, keep its identity from its
+[turnaround](../../../art/references/README.md#character-turnarounds): silhouette and colors. The farm visual target
+is concept art, not a layout to match.
 
 ## Capture evidence
 
@@ -42,4 +42,4 @@ farm visual target is concept art, not a layout to match.
 - The canvas is a fixed 1280×720. A viewport screenshot crops it or adds empty space; screenshot the canvas element.
 - Keys do nothing until the canvas has focus.
 - 404 errors for `favicon.ico` and `*.meta` files in the console are expected.
-- The level clock runs in real time: the first ants arrive at 00:15.
+- The level clock runs in real time; the HUD shows when the next wave arrives.
