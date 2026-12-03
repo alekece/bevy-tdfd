@@ -14,10 +14,12 @@ approve or merge. Skip drafts and Dependabot PRs.
 
 Every review you post carries the marker `<!-- review-skill sha=<commit> -->` with the commit you reviewed. Your last
 review is the latest one with that marker; other reviews, including bare replies, are not reviews of yours. Your
-threads are those whose first comment starts with `Important:` or `Nit:`.
+threads are those whose first comment starts with `Important:` or `Nit:`. End each of your replies with the marker
+`<!-- review-skill reply -->`.
 
-Skip a PR when your last review covers its head commit and none of your unresolved threads has a reply newer than
-that review.
+Skip a PR when your last review covers its head commit and none of your unresolved threads has an unmarked reply
+newer than that review. When only threads changed, check them without posting a new review; only reviews count
+toward the round cap below.
 
 ## Each PR
 
