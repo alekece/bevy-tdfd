@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::time::Duration;
 
+use bevy::ecs::system::SystemParam;
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use serde::Deserialize;
@@ -181,6 +182,19 @@ impl FromWorld for PeddlerLooks {
     }
 }
 
+/// Whether a left click on the peddler would ask him for a shipment; hiring keeps left clicks.
+#[derive(SystemParam)]
+struct PeddlerClicks<'w> {
+    placement: Res<'w, Placement>,
+    status: Res<'w, LevelStatus>,
+}
+
+impl PeddlerClicks<'_> {
+    fn enabled(&self) -> bool {
+        *self.placement == Placement::Idle && *self.status == LevelStatus::Running
+    }
+}
+
 /// Handles cargo selection, dispatch and settlement.
 pub struct PeddlerPlugin;
 
@@ -313,13 +327,11 @@ fn click_peddler(
     press: On<PointerPress>,
     mut commands: Commands,
     peddlers: Query<(), With<Peddler>>,
-    placement: Res<Placement>,
-    status: Res<LevelStatus>,
+    clicks: PeddlerClicks,
 ) {
     if press.button != PointerButton::Primary
         || !peddlers.contains(press.entity)
-        || *placement != Placement::Idle
-        || *status != LevelStatus::Running
+        || !clicks.enabled()
     {
         return;
     }
@@ -464,6 +476,7 @@ fn show_shipment(
 
 fn show_peddler(
     looks: Res<PeddlerLooks>,
+    clicks: PeddlerClicks,
     peddler: Single<
         (
             &Hovered,
@@ -474,7 +487,7 @@ fn show_peddler(
     >,
 ) {
     let (hovered, away, mut material) = peddler.into_inner();
-    let look = looks.get(away, hovered.get());
+    let look = looks.get(away, hovered.get() && clicks.enabled());
 
     if material.0 != *look {
         material.0 = look.clone();
@@ -841,5 +854,30 @@ mod tests {
         app.advance_by(AWAY_NOTICE_DURATION);
         assert!(!panel(&mut app).contains("selling downstairs"));
         assert!(app.world().get::<PeddlerTrip>(trader).is_some());
+    }
+
+    #[test]
+    fn peddler_glows_under_the_cursor_only_while_a_click_would_reach_him() {
+        let (mut app, _, trader) = setup();
+        app.world_mut()
+            .entity_mut(trader)
+            .insert((MeshMaterial3d::<StandardMaterial>::default(), Hovered(true)));
+        let looks = app.world().resource::<PeddlerLooks>();
+        let (present, hovered) = (looks.present.clone(), looks.present_hovered.clone());
+        let material = |app: &App| {
+            app.world()
+                .get::<MeshMaterial3d<StandardMaterial>>(trader)
+                .unwrap()
+                .0
+                .clone()
+        };
+        app.update();
+        assert_eq!(material(&app), hovered);
+
+        app.insert_resource(Placement::Placing {
+            defender: "guard".into(),
+        });
+        app.update();
+        assert_eq!(material(&app), present);
     }
 }
