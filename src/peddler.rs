@@ -2,23 +2,30 @@
 //!
 //! Uses trade prices and inventory for the departure quote. A [`PeddlerTrip`] on the level's
 //! peddler carries the recipient and agreed payment until the component timer finishes in React.
+//! `S` and a left click on the peddler both trigger [`OpenShipment`]; mesh picking provides the
+//! click and the peddler's [`Hovered`] state, which, with his trip, selects his shared material.
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::time::Duration;
 
+use bevy::ecs::system::SystemParam;
+use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use serde::Deserialize;
 
 use crate::farmer::Farmer;
-use crate::game::{GameSet, GameState, LevelClock, Timeline};
+use crate::game::{GameSet, GameState, LevelClock, LevelStatus, Timeline};
 use crate::level::validate::{LevelError, LevelValue, Validate};
-use crate::map::Peddler;
+use crate::map::{PEDDLER_COLOR, Peddler};
 use crate::mechanics::Phase;
 use crate::mechanics::inventory::Inventory;
 use crate::mechanics::timer::{TimerFinished, TimerPlugin};
 use crate::mechanics::trade::{Gold, Trade};
 use crate::recruiting::Placement;
+
+/// How long the panel explains why an away peddler cannot be asked for a shipment.
+const AWAY_NOTICE_DURATION: Duration = Duration::from_secs(3);
 
 /// Travel time for shipments dispatched in this level.
 #[derive(Resource, Debug, Clone, Deserialize)]
@@ -118,16 +125,94 @@ impl ShipmentSelection {
 #[derive(Component)]
 struct ShipmentText;
 
+/// Asks the present peddler for the cargo chooser; while he is away, the panel explains why not.
+#[derive(Event, Debug)]
+pub struct OpenShipment;
+
+/// Until when the shipment panel explains that the away peddler cannot take cargo.
+#[derive(Resource, Default)]
+struct AwayNotice {
+    until: Duration,
+}
+
+/// The peddler's shared materials, so hovering him or sending him away never creates one.
+#[derive(Resource)]
+struct PeddlerLooks {
+    present: Handle<StandardMaterial>,
+    present_hovered: Handle<StandardMaterial>,
+    away: Handle<StandardMaterial>,
+    away_hovered: Handle<StandardMaterial>,
+}
+
+impl PeddlerLooks {
+    fn get(&self, away: bool, hovered: bool) -> &Handle<StandardMaterial> {
+        match (away, hovered) {
+            (false, false) => &self.present,
+            (false, true) => &self.present_hovered,
+            (true, false) => &self.away,
+            (true, true) => &self.away_hovered,
+        }
+    }
+}
+
+impl FromWorld for PeddlerLooks {
+    fn from_world(world: &mut World) -> Self {
+        let mut materials = world.resource_mut::<Assets<StandardMaterial>>();
+        // The hover glow says "clickable"; the faded body marks his empty stall while he is away.
+        let glow = LinearRgba::from(PEDDLER_COLOR) * 4.0;
+        let mut look = |alpha: f32, emissive: LinearRgba| {
+            materials.add(StandardMaterial {
+                base_color: PEDDLER_COLOR.with_alpha(alpha),
+                emissive,
+                alpha_mode: if alpha < 1.0 {
+                    AlphaMode::Blend
+                } else {
+                    AlphaMode::Opaque
+                },
+                ..default()
+            })
+        };
+
+        Self {
+            present: look(1.0, LinearRgba::BLACK),
+            present_hovered: look(1.0, glow),
+            away: look(0.25, LinearRgba::BLACK),
+            away_hovered: look(0.45, glow),
+        }
+    }
+}
+
+/// Whether a left click on the peddler would ask him for a shipment; hiring keeps left clicks.
+#[derive(SystemParam)]
+struct PeddlerClicks<'w> {
+    placement: Res<'w, Placement>,
+    status: Res<'w, LevelStatus>,
+}
+
+impl PeddlerClicks<'_> {
+    fn enabled(&self) -> bool {
+        *self.placement == Placement::Idle && *self.status == LevelStatus::Running
+    }
+}
+
 /// Handles cargo selection, dispatch and settlement.
 pub struct PeddlerPlugin;
 
 impl Plugin for PeddlerPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(TimerPlugin::<PeddlerTrip>::default())
+            .init_resource::<AwayNotice>()
+            .init_resource::<PeddlerLooks>()
             .configure_sets(Update, GameSet::Input.run_if(field_input_enabled))
+            .add_observer(watch_peddler_hover)
+            .add_observer(click_peddler)
+            .add_observer(open_shipment)
             .add_systems(OnEnter(GameState::InLevel), spawn_shipment_text)
             .add_systems(Update, shipment_input.in_set(GameSet::CargoInput))
-            .add_systems(Update, show_shipment.in_set(GameSet::Presentation))
+            .add_systems(
+                Update,
+                (show_shipment, show_peddler).in_set(GameSet::Presentation),
+            )
             .add_systems(FixedUpdate, settle_returns.in_set(Phase::React));
     }
 }
@@ -157,18 +242,13 @@ fn shipment_input(
     clock: Res<LevelClock>,
     timeline: Res<Timeline>,
     fixed: Res<Time<Fixed>>,
-    mut placement: ResMut<Placement>,
 ) {
     let (seller, mut inventory, gold, selection) = farmer.into_inner();
     let (trader, trade, away) = *peddler;
 
     let Some(mut selection) = selection else {
-        if keys.just_pressed(KeyCode::KeyS) && !away {
-            *placement = Placement::Idle;
-            let mut selection = ShipmentSelection::default();
-
-            selection.include_owned_goods(trade, &inventory);
-            commands.entity(seller).insert(selection);
+        if keys.just_pressed(KeyCode::KeyS) {
+            commands.trigger(OpenShipment);
         }
 
         return;
@@ -207,14 +287,11 @@ fn shipment_input(
     }
 
     if inventory.take_exact(&cargo) {
-        commands.entity(trader).insert((
-            PeddlerTrip {
-                timer: Timer::new(config.trip_duration, TimerMode::Once),
-                recipient: seller,
-                payment,
-            },
-            Visibility::Hidden,
-        ));
+        commands.entity(trader).insert(PeddlerTrip {
+            timer: Timer::new(config.trip_duration, TimerMode::Once),
+            recipient: seller,
+            payment,
+        });
         commands.entity(seller).remove::<ShipmentSelection>();
     }
 }
@@ -236,11 +313,59 @@ fn settle_returns(
             *purse = paid;
         }
 
-        commands
-            .entity(arrival.entity)
-            .remove::<PeddlerTrip>()
-            .insert(Visibility::Inherited);
+        commands.entity(arrival.entity).remove::<PeddlerTrip>();
     }
+}
+
+fn watch_peddler_hover(add: On<Add<Peddler>>, mut commands: Commands) {
+    commands.entity(add.entity).insert(Hovered::default());
+}
+
+/// Left press rather than click: a click fires on release, after a hiring press on the same spot
+/// has already placed the defender and ended placement.
+fn click_peddler(
+    press: On<PointerPress>,
+    mut commands: Commands,
+    peddlers: Query<(), With<Peddler>>,
+    clicks: PeddlerClicks,
+) {
+    if press.button != PointerButton::Primary
+        || !peddlers.contains(press.entity)
+        || !clicks.enabled()
+    {
+        return;
+    }
+
+    commands.trigger(OpenShipment);
+}
+
+fn open_shipment(
+    _: On<OpenShipment>,
+    mut commands: Commands,
+    farmer: Single<(Entity, &Inventory, Has<ShipmentSelection>), With<Farmer>>,
+    peddler: Single<(&Trade, Has<PeddlerTrip>), With<Peddler>>,
+    time: Res<Time>,
+    mut notice: ResMut<AwayNotice>,
+    mut placement: ResMut<Placement>,
+) {
+    let (seller, inventory, choosing) = *farmer;
+    let (trade, away) = *peddler;
+
+    if away {
+        notice.until = time.elapsed() + AWAY_NOTICE_DURATION;
+
+        return;
+    }
+
+    if choosing {
+        return;
+    }
+
+    *placement = Placement::Idle;
+    let mut selection = ShipmentSelection::default();
+
+    selection.include_owned_goods(trade, inventory);
+    commands.entity(seller).insert(selection);
 }
 
 fn spawn_shipment_text(mut commands: Commands) {
@@ -268,6 +393,8 @@ fn show_shipment(
     clock: Res<LevelClock>,
     timeline: Res<Timeline>,
     fixed: Res<Time<Fixed>>,
+    time: Res<Time>,
+    notice: Res<AwayNotice>,
     panel: Single<(&mut Text, &mut Visibility), With<ShipmentText>>,
 ) {
     let (mut text, mut visibility) = panel.into_inner();
@@ -281,6 +408,11 @@ fn show_shipment(
             trip.remaining_secs(),
             trip.payment
         );
+
+        if time.elapsed() < notice.until {
+            text.0
+                .push_str("\nHe is selling downstairs and takes new cargo when he returns.");
+        }
 
         return;
     }
@@ -342,8 +474,32 @@ fn show_shipment(
     text.0 = label;
 }
 
+fn show_peddler(
+    looks: Res<PeddlerLooks>,
+    clicks: PeddlerClicks,
+    peddler: Single<
+        (
+            &Hovered,
+            Has<PeddlerTrip>,
+            &mut MeshMaterial3d<StandardMaterial>,
+        ),
+        With<Peddler>,
+    >,
+) {
+    let (hovered, away, mut material) = peddler.into_inner();
+    let look = looks.get(away, hovered.get() && clicks.enabled());
+
+    if material.0 != *look {
+        material.0 = look.clone();
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use bevy::camera::NormalizedRenderTarget;
+    use bevy::picking::backend::HitData;
+    use bevy::picking::pointer::{Location, PointerId};
+
     use super::*;
     use crate::content::{
         Defender, Recipes,
@@ -403,6 +559,36 @@ mod tests {
         app.world_mut()
             .resource_mut::<ButtonInput<KeyCode>>()
             .reset_all();
+    }
+
+    fn press(app: &mut App, entity: Entity, button: PointerButton) {
+        let location = Location {
+            target: NormalizedRenderTarget::None {
+                width: 1,
+                height: 1,
+            },
+            position: Vec2::ZERO,
+        };
+
+        app.world_mut().trigger(PointerPress {
+            entity,
+            pointer: Pointer::new(PointerId::Mouse, location),
+            button,
+            hit: HitData::new(Entity::PLACEHOLDER, 1.0, None, None),
+            count: 1,
+        });
+        app.update();
+    }
+
+    fn panel(app: &mut App) -> String {
+        let world = app.world_mut();
+
+        world
+            .query_filtered::<&Text, With<ShipmentText>>()
+            .single(world)
+            .unwrap()
+            .0
+            .clone()
     }
 
     fn select_two(app: &mut App) {
@@ -615,5 +801,83 @@ mod tests {
 
         assert!(app.world().get_entity(trader).is_err());
         assert_eq!(app.world().get::<Gold>(seller).unwrap().amount(), 1);
+    }
+
+    #[test]
+    fn left_press_on_the_peddler_opens_the_same_chooser_as_s() {
+        let (mut app, seller, trader) = setup();
+        app.insert_resource(Placement::Placing {
+            defender: "guard".into(),
+        });
+        press(&mut app, trader, PointerButton::Primary);
+        assert!(app.world().get::<ShipmentSelection>(seller).is_none());
+
+        app.insert_resource(Placement::Idle);
+        press(&mut app, seller, PointerButton::Primary);
+        press(&mut app, trader, PointerButton::Secondary);
+        assert!(app.world().get::<ShipmentSelection>(seller).is_none());
+
+        press(&mut app, trader, PointerButton::Primary);
+        let clicked = app.world().get::<ShipmentSelection>(seller).unwrap();
+        let clicked = (clicked.rows.clone(), clicked.focus.clone());
+        key(&mut app, KeyCode::Escape);
+        key(&mut app, KeyCode::KeyS);
+        let keyed = app.world().get::<ShipmentSelection>(seller).unwrap();
+        assert_eq!(clicked, (keyed.rows.clone(), keyed.focus.clone()));
+        assert_eq!(clicked.1.as_deref(), Some("a"));
+
+        key(&mut app, KeyCode::Escape);
+        press(&mut app, trader, PointerButton::Primary);
+        key(&mut app, KeyCode::ArrowRight);
+        key(&mut app, KeyCode::Enter);
+        assert!(app.world().get::<PeddlerTrip>(trader).is_some());
+    }
+
+    #[test]
+    fn pressing_the_away_peddler_explains_his_return_instead_of_opening() {
+        let (mut app, seller, trader) = setup();
+        app.world_mut()
+            .resource_mut::<PeddlerConfig>()
+            .trip_duration = AWAY_NOTICE_DURATION * 2;
+        select_two(&mut app);
+        key(&mut app, KeyCode::Enter);
+        let away = panel(&mut app);
+        assert!(away.starts_with("Peddler away  |  Returns in"));
+        assert!(!away.contains("selling downstairs"));
+
+        press(&mut app, trader, PointerButton::Primary);
+        assert!(app.world().get::<ShipmentSelection>(seller).is_none());
+        let asked = panel(&mut app);
+        assert!(asked.starts_with("Peddler away  |  Returns in"));
+        assert!(asked.contains("takes new cargo when he returns"));
+
+        app.advance_by(AWAY_NOTICE_DURATION);
+        assert!(!panel(&mut app).contains("selling downstairs"));
+        assert!(app.world().get::<PeddlerTrip>(trader).is_some());
+    }
+
+    #[test]
+    fn peddler_glows_under_the_cursor_only_while_a_click_would_reach_him() {
+        let (mut app, _, trader) = setup();
+        app.world_mut()
+            .entity_mut(trader)
+            .insert((MeshMaterial3d::<StandardMaterial>::default(), Hovered(true)));
+        let looks = app.world().resource::<PeddlerLooks>();
+        let (present, hovered) = (looks.present.clone(), looks.present_hovered.clone());
+        let material = |app: &App| {
+            app.world()
+                .get::<MeshMaterial3d<StandardMaterial>>(trader)
+                .unwrap()
+                .0
+                .clone()
+        };
+        app.update();
+        assert_eq!(material(&app), hovered);
+
+        app.insert_resource(Placement::Placing {
+            defender: "guard".into(),
+        });
+        app.update();
+        assert_eq!(material(&app), present);
     }
 }
