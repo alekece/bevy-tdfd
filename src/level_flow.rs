@@ -3,13 +3,13 @@
 //! Owns the level's start and end transitions and the timeline panel: a line of text with the time
 //! and the level's phase above a bar spanning the whole [`Timeline`], with a cursor at the current
 //! time, the final sell window and one marker per wave of the [`WaveScript`], colored by its enemy
-//! recipe from [`Recipes`]. Waves due after the timeline's end sit at the end of the bar. The
-//! markers are spawned when the level starts, since its waves are fixed until the next level; each
-//! frame only moves the cursor and dims the waves that have spawned. It reads map, enemy and
-//! crystal state through public resources and components; the other gameplay plugins reset their
-//! own resources when a level starts. A level is won once its timeline has elapsed, every wave has
-//! spawned and no [`Enemy`] remains while the crystal stands; it is lost as soon as the crystal
-//! breaks.
+//! recipe from [`Recipes`]. The bar extends through overtime waves without moving the authored
+//! timeline's final sell window. The markers are spawned when the level starts, since its waves are
+//! fixed until the next level; each frame moves the cursor, dims spawned waves and refreshes colors
+//! after recipe reloads. It reads map, enemy and crystal state through public resources and
+//! components; the other gameplay plugins reset their own resources when a level starts. A level is
+//! won once its timeline has elapsed, every wave has spawned and no [`Enemy`] remains while the
+//! crystal stands; it is lost as soon as the crystal breaks.
 
 use std::fmt;
 use std::time::Duration;
@@ -35,7 +35,13 @@ const TIMELINE_BACKGROUND: Color = Color::srgba(0.0, 0.0, 0.0, 0.45);
 /// Height of the timeline bar, in pixels.
 const TRACK_HEIGHT: f32 = 14.0;
 /// Space above and below the bar for the wave labels, in pixels.
-const LABEL_ROOM: f32 = 18.0;
+const LABEL_ROOM: f32 = 40.0;
+const LABEL_LANES: usize = 4;
+const LABEL_LANE_GAP: f32 = 18.0;
+const LABEL_FONT_SIZE: f32 = 12.0;
+const LABEL_CHARACTER_WIDTH: f32 = LABEL_FONT_SIZE * 0.6;
+/// Conservative bar width for layouts below the panel's full desktop width.
+const LABEL_LAYOUT_WIDTH: f32 = TIMELINE_WIDTH / 2.0;
 const TRACK_COLOR: Color = Color::srgb(0.22, 0.24, 0.26);
 const ELAPSED_COLOR: Color = Color::srgba(1.0, 1.0, 1.0, 0.25);
 const SELL_WINDOW_COLOR: Color = Color::srgb(0.86, 0.68, 0.28);
@@ -86,23 +92,58 @@ struct TimelineCursor;
 #[derive(Component, Debug)]
 struct TimelineFill;
 
+/// Authored timeline and overtime duration represented by the bar.
+#[derive(Component, Debug, Clone, Copy)]
+struct TimelineRange(Duration);
+
+impl TimelineRange {
+    fn new(timeline: &Timeline, waves: &WaveScript) -> Self {
+        Self(
+            waves
+                .waves()
+                .last()
+                .map_or(timeline.length, |wave| timeline.length.max(wave.at)),
+        )
+    }
+
+    fn fraction(&self, time: Duration) -> f32 {
+        if time >= self.0 {
+            1.0
+        } else {
+            time.as_secs_f32() / self.0.as_secs_f32()
+        }
+    }
+}
+
 /// A wave's tick or label on the timeline bar.
 #[derive(Component, Debug)]
 struct WaveMarker {
     wave: Wave,
-    /// Color while the wave is still coming.
-    color: Color,
+    kind: WaveMarkerKind,
 }
 
 impl WaveMarker {
     /// The marker's color at level time `elapsed`, dimmed once its wave has spawned.
-    fn color_at(&self, elapsed: Duration) -> Color {
+    fn color_at(&self, recipes: Option<&Recipes>, elapsed: Duration) -> Color {
+        let color = match self.kind {
+            WaveMarkerKind::Tick => recipes
+                .and_then(|recipes| recipes.enemies.get(&self.wave.enemy))
+                .map_or(Color::WHITE, |recipe| recipe.visual.color.into()),
+            WaveMarkerKind::Label => WAVE_LABEL_COLOR,
+        };
+
         if self.wave.is_due(elapsed) {
-            self.color.with_alpha(PASSED_ALPHA)
+            color.with_alpha(PASSED_ALPHA)
         } else {
-            self.color
+            color
         }
     }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum WaveMarkerKind {
+    Tick,
+    Label,
 }
 
 /// A wave's enemy count and name, for the player.
@@ -116,6 +157,103 @@ impl fmt::Display for WaveLabel<'_> {
             self.0.count,
             self.0.enemy.replace('_', " ")
         )
+    }
+}
+
+struct WaveLabelPlacement {
+    text: String,
+    lane: Option<usize>,
+}
+
+impl WaveLabelPlacement {
+    fn for_waves(waves: &WaveScript, range: &TimelineRange) -> Vec<Self> {
+        let mut occupied: [Vec<[(f32, f32); 2]>; LABEL_LANES] = std::array::from_fn(|_| Vec::new());
+        let mut placements: Vec<_> = waves
+            .waves()
+            .iter()
+            .map(|wave| {
+                let anchor = range.fraction(wave.at) * LABEL_LAYOUT_WIDTH;
+                let full = WaveLabel(wave).to_string();
+
+                if let Some(lane) = Self::available_lane(&mut occupied, anchor, &full) {
+                    return Self {
+                        text: full,
+                        lane: Some(lane),
+                    };
+                }
+
+                let compact = format!("{}x", wave.count);
+                Self {
+                    text: compact,
+                    lane: Self::available_lane(&mut occupied, anchor, &format!("{}x", wave.count)),
+                }
+            })
+            .collect();
+
+        if placements.iter().all(|placement| placement.lane.is_some()) {
+            return placements;
+        }
+
+        placements = waves
+            .waves()
+            .iter()
+            .enumerate()
+            .map(|(index, _)| Self {
+                text: format!("{} waves", waves.waves().len()),
+                lane: (index == 0).then_some(0),
+            })
+            .collect();
+
+        placements
+    }
+
+    fn available_lane(
+        occupied: &mut [Vec<[(f32, f32); 2]>; LABEL_LANES],
+        anchor: f32,
+        text: &str,
+    ) -> Option<usize> {
+        let width = text.chars().count() as f32 * LABEL_CHARACTER_WIDTH;
+        let fraction = anchor / LABEL_LAYOUT_WIDTH;
+        let bounds = [LABEL_LAYOUT_WIDTH, TIMELINE_WIDTH].map(|bar_width| {
+            let anchor = fraction * bar_width;
+
+            if fraction > 0.5 {
+                (anchor - width - 3.0, anchor - 3.0)
+            } else {
+                (anchor + 3.0, anchor + width + 3.0)
+            }
+        });
+
+        let lane = occupied.iter().position(|lane| {
+            lane.iter().all(|other| {
+                bounds
+                    .iter()
+                    .zip(other)
+                    .all(|((start, end), (other_start, other_end))| {
+                        end <= other_start || start >= other_end
+                    })
+            })
+        })?;
+        occupied[lane].push(bounds);
+
+        Some(lane)
+    }
+
+    fn top(&self) -> Val {
+        let lane = self.lane.unwrap_or_default();
+        if lane.is_multiple_of(2) {
+            px(-LABEL_LANE_GAP - LABEL_LANE_GAP * (lane / 2) as f32)
+        } else {
+            px(TRACK_HEIGHT + 2.0 + LABEL_LANE_GAP * (lane / 2) as f32)
+        }
+    }
+
+    fn visibility(&self) -> Visibility {
+        if self.lane.is_some() {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        }
     }
 }
 
@@ -287,7 +425,10 @@ fn spawn_timeline(
     waves: Res<WaveScript>,
     recipes: Res<Recipes>,
 ) {
-    let sell_window_start = timeline.fraction(timeline.sell_window_start());
+    let range = TimelineRange::new(&timeline, &waves);
+    let sell_window_start = range.fraction(timeline.sell_window_start());
+    let sell_window_end = range.fraction(timeline.length);
+    let label_placements = WaveLabelPlacement::for_waves(&waves, &range);
 
     commands
         .spawn((
@@ -316,6 +457,7 @@ fn spawn_timeline(
             panel
                 .spawn((
                     Name::new("Timeline bar"),
+                    range,
                     Pickable::IGNORE,
                     Node {
                         width: percent(100),
@@ -331,7 +473,7 @@ fn spawn_timeline(
                         Node {
                             position_type: PositionType::Absolute,
                             left: percent(sell_window_start * 100.0),
-                            width: percent((1.0 - sell_window_start) * 100.0),
+                            width: percent((sell_window_end - sell_window_start) * 100.0),
                             height: percent(100),
                             justify_content: JustifyContent::Center,
                             align_items: AlignItems::Center,
@@ -359,18 +501,14 @@ fn spawn_timeline(
                         BackgroundColor(ELAPSED_COLOR),
                     ));
 
-                    for (index, wave) in waves.waves().iter().enumerate() {
-                        let fraction = timeline.fraction(wave.at);
+                    for (wave, placement) in waves.waves().iter().zip(label_placements) {
+                        let fraction = range.fraction(wave.at);
                         let color = recipes
                             .enemies
                             .get(&wave.enemy)
                             .map_or(Color::WHITE, |recipe| recipe.visual.color.into());
-                        // Alternating rows keeps the labels of close waves apart.
-                        let label_top = if index % 2 == 0 {
-                            px(-LABEL_ROOM)
-                        } else {
-                            px(TRACK_HEIGHT + 2.0)
-                        };
+                        let label_top = placement.top();
+                        let label_visibility = placement.visibility();
                         // Labels in the second half grow leftward so they stay on the panel.
                         let (label_left, label_right) = if fraction > 0.5 {
                             (Val::Auto, px(3))
@@ -391,7 +529,7 @@ fn spawn_timeline(
                                 (
                                     WaveMarker {
                                         wave: wave.clone(),
-                                        color,
+                                        kind: WaveMarkerKind::Tick,
                                     },
                                     Pickable::IGNORE,
                                     Node {
@@ -407,13 +545,14 @@ fn spawn_timeline(
                                 (
                                     WaveMarker {
                                         wave: wave.clone(),
-                                        color: WAVE_LABEL_COLOR,
+                                        kind: WaveMarkerKind::Label,
                                     },
                                     Pickable::IGNORE,
-                                    Text::new(WaveLabel(wave).to_string()),
-                                    TextFont::from_font_size(12.0),
+                                    Text::new(placement.text),
+                                    TextFont::from_font_size(LABEL_FONT_SIZE),
                                     TextColor(WAVE_LABEL_COLOR),
                                     TextLayout::no_wrap(),
+                                    label_visibility,
                                     Node {
                                         position_type: PositionType::Absolute,
                                         top: label_top,
@@ -478,7 +617,8 @@ fn update_timeline(
 
 fn update_timeline_bar(
     clock: Res<LevelClock>,
-    timeline: Res<Timeline>,
+    recipes: Option<Res<Recipes>>,
+    range: Single<&TimelineRange>,
     mut cursor: Single<&mut Node, With<TimelineCursor>>,
     mut fill: Single<&mut Node, (With<TimelineFill>, Without<TimelineCursor>)>,
     // Every UI node has a background, so the labels' text must be excluded.
@@ -486,17 +626,19 @@ fn update_timeline_bar(
     mut labels: Query<(&WaveMarker, &mut TextColor)>,
 ) {
     let elapsed = clock.elapsed();
-    let position = percent(timeline.fraction(elapsed) * 100.0);
+    let position = percent(range.fraction(elapsed) * 100.0);
 
     cursor.left = position;
     fill.width = position;
 
     for (marker, mut color) in &mut ticks {
-        color.set_if_neq(BackgroundColor(marker.color_at(elapsed)));
+        color.set_if_neq(BackgroundColor(
+            marker.color_at(recipes.as_deref(), elapsed),
+        ));
     }
 
     for (marker, mut color) in &mut labels {
-        color.set_if_neq(TextColor(marker.color_at(elapsed)));
+        color.set_if_neq(TextColor(marker.color_at(recipes.as_deref(), elapsed)));
     }
 }
 
@@ -608,6 +750,8 @@ mod tests {
     use bevy::time::TimeUpdateStrategy;
 
     use super::*;
+    use crate::content::testing::enemy;
+    use crate::content::visual::Rgb;
     use crate::content::{ContentPlugin, Enemy};
     use crate::farmer::testing::{Farm, SEED};
     use crate::farmer::{Farmer, FarmerPlugin, SeedConfig};
@@ -751,6 +895,140 @@ mod tests {
         app.update();
 
         assert!(wave_labels(&mut app).is_empty());
+    }
+
+    #[test]
+    fn timeline_range_keeps_overtime_waves_distinct() {
+        let timeline = timeline();
+        let waves = WaveScript::from(vec![
+            Wave {
+                at: Duration::from_secs(10),
+                enemy: "a".to_owned(),
+                count: 1,
+            },
+            Wave {
+                at: Duration::from_secs(15),
+                enemy: "a".to_owned(),
+                count: 1,
+            },
+        ]);
+        let range = TimelineRange::new(&timeline, &waves);
+
+        assert!(range.fraction(Duration::from_secs(5)) < range.fraction(Duration::from_secs(10)));
+        assert!(range.fraction(Duration::from_secs(10)) < range.fraction(Duration::from_secs(15)));
+        assert_eq!(range.fraction(timeline.sell_window_start()), 0.2);
+        assert_eq!(range.fraction(timeline.length), 1.0 / 3.0);
+    }
+
+    #[test]
+    fn close_wave_labels_use_distinct_lanes() {
+        let timeline = Timeline {
+            length: Duration::from_secs(240),
+            sell_window: Duration::from_secs(30),
+        };
+        let waves = WaveScript::from(vec![
+            Wave {
+                at: Duration::from_secs(118),
+                enemy: "green_ant".to_owned(),
+                count: 1,
+            },
+            Wave {
+                at: Duration::from_secs(120),
+                enemy: "green_ant".to_owned(),
+                count: 1,
+            },
+            Wave {
+                at: Duration::from_secs(122),
+                enemy: "green_ant".to_owned(),
+                count: 1,
+            },
+        ]);
+        let placements =
+            WaveLabelPlacement::for_waves(&waves, &TimelineRange::new(&timeline, &waves));
+        let lanes: Vec<_> = placements
+            .iter()
+            .filter_map(|placement| placement.lane)
+            .collect();
+
+        assert!(placements.iter().all(|placement| placement.lane.is_some()));
+        assert_eq!(lanes.len(), 3);
+        assert_ne!(lanes[0], lanes[2]);
+    }
+
+    #[test]
+    fn timeline_ticks_refresh_when_recipe_colors_change() {
+        let mut app = flow_app_with(waves());
+        let mut recipe = enemy(&[], 1.0, 1.0);
+        recipe.visual.color = Rgb(1.0, 0.0, 0.0);
+        app.world_mut()
+            .resource_mut::<Recipes>()
+            .enemies
+            .insert("a".to_owned(), recipe.clone());
+        app.update();
+
+        let tick = |app: &mut App| {
+            app.world_mut()
+                .query_filtered::<&BackgroundColor, (With<WaveMarker>, Without<Text>)>()
+                .single(app.world())
+                .unwrap()
+                .0
+        };
+        assert_eq!(tick(&mut app), Color::srgb(1.0, 0.0, 0.0));
+
+        recipe.visual.color = Rgb(0.0, 1.0, 0.0);
+        app.world_mut()
+            .resource_mut::<Recipes>()
+            .enemies
+            .insert("a".to_owned(), recipe);
+        app.update();
+
+        assert_eq!(tick(&mut app), Color::srgb(0.0, 1.0, 0.0));
+    }
+
+    #[test]
+    fn dense_wave_labels_use_a_readable_summary() {
+        let waves = WaveScript::from(
+            (0..LABEL_LANES + 1)
+                .map(|_| Wave {
+                    at: Duration::from_secs(2),
+                    enemy: "a".to_owned(),
+                    count: 1,
+                })
+                .collect::<Vec<_>>(),
+        );
+        let placements =
+            WaveLabelPlacement::for_waves(&waves, &TimelineRange::new(&timeline(), &waves));
+        let visible: Vec<_> = placements
+            .iter()
+            .filter(|placement| placement.lane.is_some())
+            .collect();
+
+        assert_eq!(visible.len(), 1);
+        assert_eq!(visible[0].text, "5 waves");
+    }
+
+    #[test]
+    fn wave_label_layout_accounts_for_narrow_windows() {
+        let timeline = Timeline {
+            length: Duration::from_secs(240),
+            sell_window: Duration::from_secs(30),
+        };
+        let waves = WaveScript::from(vec![
+            Wave {
+                at: Duration::from_secs(15),
+                enemy: "green_ant".to_owned(),
+                count: 1,
+            },
+            Wave {
+                at: Duration::from_secs(45),
+                enemy: "green_ant".to_owned(),
+                count: 1,
+            },
+        ]);
+        let placements =
+            WaveLabelPlacement::for_waves(&waves, &TimelineRange::new(&timeline, &waves));
+
+        assert_ne!(placements[0].lane, placements[1].lane);
     }
 
     #[test]

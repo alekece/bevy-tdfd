@@ -101,16 +101,6 @@ impl Timeline {
     pub fn is_complete(&self, elapsed: Duration) -> bool {
         elapsed >= self.length
     }
-
-    /// Where `time` falls along the timeline, from 0 at its start to 1 at its end. Times at or past
-    /// the end, which is every time on a zero-length timeline, fall at 1.
-    pub fn fraction(&self, time: Duration) -> f32 {
-        if time >= self.length {
-            return 1.0;
-        }
-
-        time.as_secs_f32() / self.length.as_secs_f32()
-    }
 }
 
 /// Simulated time since the current level started.
@@ -211,41 +201,4 @@ fn start_level_clock(mut clock: ResMut<LevelClock>, mut status: ResMut<LevelStat
 
 fn advance_level_clock(time: Res<Time>, mut clock: ResMut<LevelClock>) {
     clock.elapsed += time.delta();
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn timeline(length: Duration) -> Timeline {
-        Timeline {
-            length,
-            sell_window: Duration::ZERO,
-        }
-    }
-
-    #[test]
-    fn fraction_is_the_share_of_the_timeline_elapsed() {
-        let timeline = timeline(Duration::from_secs(240));
-
-        assert_eq!(timeline.fraction(Duration::ZERO), 0.0);
-        assert_eq!(timeline.fraction(Duration::from_secs(60)), 0.25);
-        assert_eq!(timeline.fraction(Duration::from_secs(180)), 0.75);
-    }
-
-    #[test]
-    fn fraction_clamps_times_past_the_end() {
-        let timeline = timeline(Duration::from_secs(240));
-
-        assert_eq!(timeline.fraction(Duration::from_secs(240)), 1.0);
-        assert_eq!(timeline.fraction(Duration::from_secs(300)), 1.0);
-    }
-
-    #[test]
-    fn zero_length_timeline_puts_every_time_at_the_end() {
-        let timeline = timeline(Duration::ZERO);
-
-        assert_eq!(timeline.fraction(Duration::ZERO), 1.0);
-        assert_eq!(timeline.fraction(Duration::from_secs(5)), 1.0);
-    }
 }
