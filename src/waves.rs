@@ -28,6 +28,13 @@ pub struct Wave {
     pub count: u32,
 }
 
+impl Wave {
+    /// Whether the wave spawns by level time `elapsed`.
+    pub fn is_due(&self, elapsed: Duration) -> bool {
+        elapsed >= self.at
+    }
+}
+
 /// The waves of a level, in time order.
 #[derive(Resource, Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(from = "Vec<Wave>")]
@@ -37,6 +44,11 @@ impl WaveScript {
     /// Every wave, in time order.
     pub fn waves(&self) -> &[Wave] {
         &self.0
+    }
+
+    /// Whether every wave spawns by level time `elapsed`. An empty script is finished from the start.
+    pub fn is_finished(&self, elapsed: Duration) -> bool {
+        self.0.last().is_none_or(|wave| wave.is_due(elapsed))
     }
 }
 
@@ -84,7 +96,7 @@ fn spawn_due_waves(
     );
 
     while let Some(wave) = script.waves().get(progress.0)
-        && clock.elapsed() >= wave.at
+        && wave.is_due(clock.elapsed())
     {
         for index in 0..wave.count {
             let position = origin + Vec2::X * (index as f32 * SPACING);
@@ -163,6 +175,15 @@ mod tests {
             .map(|wave| wave.enemy.as_str())
             .collect();
         assert_eq!(order, ["b", "a"]);
+    }
+
+    #[test]
+    fn script_finishes_when_its_last_wave_is_due() {
+        let script = WaveScript::from(vec![wave(3, 1), wave(1, 1)]);
+
+        assert!(!script.is_finished(Duration::from_millis(2999)));
+        assert!(script.is_finished(Duration::from_secs(3)));
+        assert!(WaveScript::default().is_finished(Duration::ZERO));
     }
 
     /// One enemy walking (0, 0) → (10, 0) toward a crystal, attacking crops on the way.

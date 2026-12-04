@@ -2,13 +2,15 @@
 //!
 //! Owns the level's start and end transitions. It reads map, enemy and crystal state through public
 //! resources and components; the other gameplay plugins reset their own resources when a level
-//! starts.
+//! starts. A level is won once its timeline has elapsed, every wave has spawned and no [`Enemy`]
+//! remains while the crystal stands; it is lost as soon as the crystal breaks.
 
 use std::time::Duration;
 
 use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
 
+use crate::content::Enemy;
 use crate::game::{
     Difficulty, GameSet, GameState, LevelClock, LevelOutcome, LevelStatus, SelectedDifficulty,
     Timeline,
@@ -259,28 +261,31 @@ fn update_timeline(
         })
         .collect::<Vec<_>>()
         .join("  |  ");
-    let phase = if elapsed >= timeline.sell_window_start() {
-        "Final sell window"
+    let next_waves = if next_waves.is_empty() {
+        "none".to_owned()
     } else {
-        "Next waves"
+        next_waves
+    };
+    let phase = if timeline.is_complete(elapsed) && waves.is_finished(elapsed) {
+        "Defeat the remaining enemies".to_owned()
+    } else if elapsed >= timeline.sell_window_start() {
+        format!("Final sell window: {next_waves}")
+    } else {
+        format!("Next waves: {next_waves}")
     };
 
     text.0 = format!(
-        "Time {} / {}   {}: {}",
+        "Time {} / {}   {phase}",
         time_label(elapsed),
         time_label(timeline.length),
-        phase,
-        if next_waves.is_empty() {
-            "none".to_owned()
-        } else {
-            next_waves
-        },
     );
 }
 
 fn check_level_end(
     clock: Res<LevelClock>,
     timeline: Res<Timeline>,
+    waves: Res<WaveScript>,
+    enemies: Query<(), With<Enemy>>,
     crystals: Query<&Health, With<Crystal>>,
     mut status: ResMut<LevelStatus>,
     mut result: ResMut<LevelResults>,
@@ -298,7 +303,13 @@ fn check_level_end(
 
             return;
         }
-        Some(_) if !timeline.is_complete(clock.elapsed()) => return,
+        Some(_)
+            if !timeline.is_complete(clock.elapsed())
+                || !waves.is_finished(clock.elapsed())
+                || !enemies.is_empty() =>
+        {
+            return;
+        }
         Some(crystal) => LevelResult {
             outcome: LevelOutcome::Victory,
             crystal_health_percent: crystal.current() / crystal.max() * 100.0,
@@ -378,7 +389,7 @@ mod tests {
     use bevy::time::TimeUpdateStrategy;
 
     use super::*;
-    use crate::content::ContentPlugin;
+    use crate::content::{ContentPlugin, Enemy};
     use crate::farmer::testing::{Farm, SEED};
     use crate::farmer::{Farmer, FarmerPlugin, SeedConfig};
     use crate::game::{Difficulty, DifficultySettings, GameState, SelectedDifficulty, Timeline};
@@ -507,6 +518,47 @@ mod tests {
         );
     }
 
+    fn state(app: &App) -> GameState {
+        *app.world().resource::<State<GameState>>().get()
+    }
+
+    #[test]
+    fn living_enemy_keeps_the_level_going_after_the_timeline() {
+        let mut app = flow_app();
+        let enemy = app.world_mut().spawn((Enemy, Health::new(1.0))).id();
+
+        app.advance_by(Duration::from_secs(6));
+        assert_eq!(state(&app), GameState::InLevel);
+
+        app.world_mut().write_message(Damage {
+            target: enemy,
+            amount: 1.0,
+        });
+        // The enemy dies in Resolve and the outcome is checked later in the same tick.
+        app.update();
+
+        assert_eq!(
+            *app.world().resource::<LevelStatus>(),
+            LevelStatus::Ended(LevelOutcome::Victory)
+        );
+    }
+
+    #[test]
+    fn level_waits_for_a_wave_scheduled_after_the_timeline() {
+        let mut app = flow_app();
+        app.insert_resource(WaveScript::from(vec![Wave {
+            at: Duration::from_secs(7),
+            enemy: "a".to_owned(),
+            count: 1,
+        }]));
+
+        app.advance_by(Duration::from_secs(6));
+        assert_eq!(state(&app), GameState::InLevel);
+
+        app.advance_by(Duration::from_secs(1));
+        assert_eq!(state(&app), GameState::Results);
+    }
+
     #[test]
     fn level_stops_on_the_tick_it_ends() {
         let mut app = flow_app();
@@ -536,6 +588,7 @@ mod tests {
     #[test]
     fn crystal_destruction_causes_loss_before_timeline_end() {
         let mut app = flow_app();
+        app.world_mut().spawn(Enemy);
         let crystal = app
             .world_mut()
             .query_filtered::<Entity, With<Crystal>>()
