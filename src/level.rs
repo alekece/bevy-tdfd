@@ -419,9 +419,9 @@ mod tests {
 
     #[test]
     fn unknown_wave_enemy_names_the_field() {
-        let invalid = PROTOTYPE_LEVEL.replacen(r#"enemy: "green_ant""#, r#"enemy: "red_ant""#, 1);
+        let invalid = PROTOTYPE_LEVEL.replacen(r#"enemy: "green_ant""#, r#"enemy: "black_ant""#, 1);
 
-        assert!(error(&invalid).contains(r#"waves[0].enemy names "red_ant""#));
+        assert!(error(&invalid).contains(r#"waves[0].enemy names "black_ant""#));
     }
 
     #[test]
@@ -549,7 +549,7 @@ mod tests {
 
     fn rename_green_ant(level: &mut LevelDefinition) {
         let recipe = level.recipes.enemies.remove("green_ant").unwrap();
-        level.recipes.enemies.insert("red_ant".to_owned(), recipe);
+        level.recipes.enemies.insert("black_ant".to_owned(), recipe);
         level.waves = WaveScript::from(
             level
                 .waves
@@ -557,7 +557,7 @@ mod tests {
                 .iter()
                 .cloned()
                 .map(|mut wave| {
-                    wave.enemy = "red_ant".to_owned();
+                    wave.enemy = "black_ant".to_owned();
                     wave
                 })
                 .collect::<Vec<_>>(),
@@ -590,15 +590,15 @@ mod tests {
 
         let recipes = app.world().resource::<Recipes>();
         assert!(recipes.enemies.contains_key("green_ant"));
-        assert!(!recipes.enemies.contains_key("red_ant"));
+        assert!(!recipes.enemies.contains_key("black_ant"));
 
         app.enter(GameState::Results).enter(GameState::InLevel);
 
         let recipes = app.world().resource::<Recipes>();
-        assert!(recipes.enemies.contains_key("red_ant"));
+        assert!(recipes.enemies.contains_key("black_ant"));
         assert_eq!(
             app.world().resource::<WaveScript>().waves()[0].enemy,
-            "red_ant"
+            "black_ant"
         );
     }
 
