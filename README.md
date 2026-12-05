@@ -67,16 +67,18 @@ The ward lies beneath crops and marks defended ground, not the reach of a melee 
 Agents follow [`AGENTS.md`](AGENTS.md) and the skills in [`.agents/skills/`](.agents/skills/), which Copilot and
 Codex read. Each stage is started by hand; nothing runs on a schedule.
 
-The full path is `triage` → `implement` → `verify` → `simplify` → security review → `ship` → `code-review` and
-`steward` in a loop → `approvals`. Two commands start it:
+`deliver` runs the full path on one issue: `triage` → `implement` → `verify` → `simplify` → security review →
+`ship`, which loops `code-review` and `steward` and ends with `approvals`. In Copilot CLI run
+`/autopilot Deliver issue #77 with the deliver skill`; in Codex `$deliver 77`.
 
-1. **`implement`** takes an issue to a verified change: `triage` checks it is ready, then it makes the change, proves
-   it with `verify`, cleans it with `simplify`, reviews it for security and hands it to `ship`. In Copilot CLI run
-   `/autopilot Implement issue #77 with the implement skill`; in Codex `$implement 77`.
-2. **`ship`** opens the PR and loops: `code-review` reviews it in a fresh session against [`REVIEW.md`](REVIEW.md),
-   `steward` fixes what comes back, and each push gets a review of the new diff only. It waits for GitHub events
-   instead of polling, stops on escalation or after three rounds, and finally asks `approvals` what the latest
-   commit still needs under [`.claude/approvals.yml`](.claude/approvals.yml). You approve and squash-merge.
+- **`triage`** checks an issue is ready, or asks the one decision that blocks it.
+- **`implement`** makes the smallest change that solves it, with a failing regression test first for a bug.
+- **`verify`** proves the issue's scenario: a headless test for game rules, the running game for what players see.
+- **`simplify`** removes what the diff doesn't need.
+- **`ship`** opens the PR and loops: `code-review` reviews it in a fresh session against [`REVIEW.md`](REVIEW.md),
+  `steward` fixes what comes back, and each push gets a review of the new diff only. It waits for GitHub events
+  instead of polling, stops on escalation or after three rounds, and finally asks `approvals` what the latest commit
+  still needs under [`.claude/approvals.yml`](.claude/approvals.yml). You approve and squash-merge.
 
 Every skill also runs on its own, such as `triage` over the open issues or `steward` on one PR event. To wait for
 the next event yourself, run:
