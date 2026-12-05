@@ -9,12 +9,12 @@ Closes #
 
 ## Testing
 
-<!-- The commands you ran and their results, and what they leave unverified. -->
+<!-- Actual commands or steps, observed results, and anything relevant you could not verify. -->
 
 ## Risk
 
-<!-- Level from REVIEW.md and why. Reviewer verdict, blockers fixed, remaining findings.
-Observe mode: would this change still need the maintainer if low-risk changes merged without approval? Why? -->
+<!-- Level from REVIEW.md and why. After opening, record reviewer status and remaining blockers for the current SHA.
+Observe mode: would this still need the maintainer if low-risk changes merged without approval? Why? -->
 
 ## How to revert
 

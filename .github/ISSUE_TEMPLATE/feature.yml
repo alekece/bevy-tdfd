@@ -1,0 +1,32 @@
+name: Feature
+description: Request a change with a concrete way to verify it.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem should this solve?
+      description: Describe who needs this change, and why.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: State what must be true when the change is complete.
+    validations:
+      required: true
+  - type: textarea
+    id: scenario
+    attributes:
+      label: Verification scenario
+      description: List the steps someone could take to try the change. Include an existing command if you know one.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Observable expected result
+      description: What should a player or test see after those steps?
+    validations:
+      required: true

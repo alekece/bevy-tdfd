@@ -1,0 +1,32 @@
+name: Bug
+description: Report a problem and explain how to tell when it is fixed.
+labels: [bug]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What went wrong?
+      description: Describe what happened and include the platform or version if it matters.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: State what must be true for this bug to be fixed.
+    validations:
+      required: true
+  - type: textarea
+    id: scenario
+    attributes:
+      label: Verification scenario
+      description: List the steps that reproduce the problem. Include an existing command if you know one.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Observable expected result
+      description: After those steps, what should a player or test see instead?
+    validations:
+      required: true

@@ -38,7 +38,8 @@ is concept art, not a layout to match.
 - The first preview build compiles Bevy for WebAssembly and takes about ten minutes; later builds reuse the cache.
 - If the build stalls after cargo finishes, the active Docker builder may be another project's container builder.
   Run the same command with `BUILDX_BUILDER=default`.
-- The preview always uses port 8080, so only one runs at a time. Stop another worktree's preview first.
+- The preview always uses port 8080, so only one runs at a time. If another worktree uses the port, don't interrupt
+  it; use the desktop build or report that the preview was unavailable.
 - The canvas is a fixed 1280×720. A viewport screenshot crops it or adds empty space; screenshot the canvas element.
 - Keys do nothing until the canvas has focus.
 - 404 errors for `favicon.ico` and `*.meta` files in the console are expected.

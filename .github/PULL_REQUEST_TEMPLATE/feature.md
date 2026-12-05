@@ -9,17 +9,17 @@ one line each. For a new plugin: what it owns, how it connects, and a reference 
 
 ## Try it
 
-<!-- How to see it in the game, with a captioned screenshot for a static change or a short clip for motion
-or interaction. -->
+<!-- Steps you took in the running game and what you saw. For a visible change, include a captioned screenshot
+for static appearance or a short clip for motion or interaction. Say if you could not exercise the flow. -->
 
 ## Testing
 
-<!-- The commands you ran and their results, and what they leave unverified. -->
+<!-- Actual commands or steps, observed results, and anything relevant you could not verify. -->
 
 ## Risk
 
-<!-- Level from REVIEW.md and why. Reviewer verdict, blockers fixed, remaining findings.
-Observe mode: would this change still need the maintainer if low-risk changes merged without approval? Why? -->
+<!-- Level from REVIEW.md and why. After opening, record reviewer status and remaining blockers for the current SHA.
+Observe mode: would this still need the maintainer if low-risk changes merged without approval? Why? -->
 
 ## How to revert
 

@@ -2,8 +2,7 @@
 name: audit
 description: >-
   Review code already on main for bugs, refactors and missing tests, open issues with evidence, and post a weekly
-  summary of how PRs went. Use for "audit", "review the codebase", "find bugs in main", "how are PRs going", or on a
-  daily schedule.
+  summary of how PRs went. Use for "audit", "review the codebase", "find bugs in main", or "how are PRs going".
 ---
 
 # Audit the code on main

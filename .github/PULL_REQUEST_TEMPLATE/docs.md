@@ -8,12 +8,12 @@ Closes #
 
 ## Testing
 
-<!-- What you checked: instructions you followed, links you opened. -->
+<!-- Instructions or links you checked, actual results, and anything relevant you could not verify. -->
 
 ## Risk
 
-<!-- Level from REVIEW.md and why. Reviewer verdict, blockers fixed, remaining findings.
-Observe mode: would this change still need the maintainer if low-risk changes merged without approval? Why? -->
+<!-- Level from REVIEW.md and why. After opening, record reviewer status and remaining blockers for the current SHA.
+Observe mode: would this still need the maintainer if low-risk changes merged without approval? Why? -->
 
 ## How to revert
 

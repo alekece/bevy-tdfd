@@ -1,20 +1,12 @@
-# Creating a pull request
+# Project conventions
 
-Start with the outcome in the GitHub issue. Deliver one change that leaves the game runnable. The creator's job ends
-when the PR is open. The [steward](.github/skills/steward/SKILL.md) handles CI and later feedback; approving and
-merging stay with the maintainer.
+Use [workflow.md](workflow.md) for issue-to-PR delivery. Make the smallest change that fully solves the problem
+without sacrificing readability or useful tests. Follow existing abstractions; don't introduce speculative ones.
 
-## From issue to change
-
-- Read the relevant code, callers and tests first. Use an isolated worktree under `.worktrees/` on a branch named
-  `<type>/<issue>-slug`. Leave unrelated work alone.
-- Decide how to implement the outcome. Ask the maintainer only when the answer would materially change that outcome.
-  Routine work needs no separate design, plan or approval document. If an issue has an approved design, use it;
-  after merge, its design and plan record history, not requirements for later changes.
-- Keep secrets out of logs, commits and asset metadata. For project context, use the [game design](docs/GDD.md),
-  [art references](art/references/README.md) and [asset credits](assets/CREDITS.md). Ask before changing game direction.
-  Credit third-party or generated assets and check redistribution rights. Keep the [README](README.md) current when
-  setup or player behavior changes.
+- Use the [game design](docs/GDD.md), [art references](art/references/README.md) and [credits](assets/CREDITS.md).
+  Ask before changing game direction. Check redistribution rights and credit third-party or generated assets.
+- Keep secrets out of logs, commits and asset metadata. Update the [README](README.md) when setup or player
+  behavior changes. For UI, preserve readable HUD and ground cues and the documented mouse and keyboard controls.
 
 ## Rust and Bevy principles
 
@@ -26,7 +18,7 @@ merging stay with the maintainer.
 - Make timing and ordering explicit where they affect the outcome. Gameplay should not depend on rendering frame rate.
   Control time and randomness in tests; use headless integration tests when the interaction between systems matters.
 - Respect entity lifetimes and keep shared data layouts consistent across boundaries. Avoid recreating shared assets
-  on hot paths. Document the contract callers rely on. Prefer a small change over a speculative abstraction.
+  on hot paths. Document the contract callers rely on.
 
 ### Rust conventions in this repository
 
@@ -35,21 +27,12 @@ merging stay with the maintainer.
   `let` groups and before return expressions, except when the expression stands alone.
 - Within a file: constants, types, traits, implementations, plugin, then systems. Keep each type's impls under it.
 
-## Before opening the PR
+## Commands
 
-1. Verify the outcome, not just compilation. For code changes, run the [Rust checks](README.md#checks).
-   For gameplay or visible changes, also exercise them in the game with the
-   [verify skill](.github/skills/verify/SKILL.md). For docs-only changes, check the affected instructions and links.
-   Never weaken a test to get a pass.
-2. Before marking a player-visible change ready, put evidence **in the PR description** with a caption explaining it.
-   Use a screenshot for static appearance and a short clip for motion or interaction.
-3. Simplify the diff: remove what the outcome does not need.
-4. Run one security review on the diff and fix what it finds.
-5. Give a fresh reviewer the issue, diff, evidence and [review guide](REVIEW.md). Fix blockers, rerun affected checks
-   and get the fixes re-reviewed, passing the earlier findings along. If an essential check, required screenshot or
-   clip, or independent review is missing, open a **draft** and say what would make it ready. If a blocker remains
-   after three rounds, stop, open a draft and ask the maintainer about that blocker.
-6. Open the PR against `main`, filling in the [template](.github/PULL_REQUEST_TEMPLATE/) for its kind: `feature`,
-   `fix`, `docs` or `chore`. If not independently reviewed, say so and rate it at least medium risk. Then stop.
-
-After local work finishes and no build or test is running, run `cargo clean` in this task's worktree only.
+- `cargo run --features dev`, or `docker compose up --build` for the
+  [local browser preview](README.md#local-browser-preview).
+- `cargo +nightly fmt --all --check`
+- `cargo clippy -p bevy-tdfd --all-targets --locked -- -D warnings`
+- `cargo test -p bevy-tdfd --locked <test-filter>` (use an affected module or test name).
+- See [README](README.md#checks) for the full CI commands and [game verification](.github/skills/verify/SKILL.md)
+  for capturing evidence.
