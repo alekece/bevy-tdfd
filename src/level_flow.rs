@@ -7,6 +7,7 @@
 
 use std::time::Duration;
 
+use bevy::input::InputSystems;
 use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
 
@@ -151,9 +152,14 @@ impl Plugin for LevelFlowPlugin {
             )
             .add_systems(OnEnter(GameState::InLevel), (reset_result, spawn_timeline))
             .add_systems(Update, update_timeline.in_set(GameSet::Presentation))
-            // `PreUpdate` so pausing takes effect before this same frame's fixed simulation step,
-            // not just the next frame's.
-            .add_systems(PreUpdate, toggle_pause.run_if(in_state(GameState::InLevel)))
+            // `PreUpdate`, after keyboard sampling, so pausing takes effect before this same
+            // frame's fixed simulation step, not just the next frame's.
+            .add_systems(
+                PreUpdate,
+                toggle_pause
+                    .after(InputSystems)
+                    .run_if(in_state(GameState::InLevel)),
+            )
             .add_systems(FixedUpdate, check_level_end.in_set(GameSet::Outcome))
             .add_systems(OnEnter(GameState::Restarting), restart_level)
             .add_systems(OnEnter(GameState::Results), spawn_results);
@@ -310,13 +316,15 @@ fn toggle_pause(
     mut paused: ResMut<LevelPaused>,
     mut commands: Commands,
 ) {
-    if !keys.just_pressed(KeyCode::Escape) || !chooser.is_empty() {
+    if !keys.just_pressed(KeyCode::Escape) {
         return;
     }
 
     if paused.0 {
+        // Closing always wins over the chooser guard below: the pause menu already covers and
+        // blocks it, so this can only happen here if one slipped open alongside it.
         close_pause_menu(&menu, &mut paused, &mut commands);
-    } else {
+    } else if chooser.is_empty() {
         spawn_pause_menu(&mut commands);
         paused.0 = true;
     }
