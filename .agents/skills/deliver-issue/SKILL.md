@@ -7,8 +7,8 @@ description: >-
 
 # Deliver an issue
 
-Take one issue to an open pull request, then stop. Review, PR upkeep and approvals belong to the `code-review`,
-`steward` and `approvals` skills.
+Take one issue to an open pull request, then stop. Opening the PR belongs to the `ship` skill; review, PR upkeep
+and approvals to the `code-review`, `steward` and `approvals` skills.
 
 ## 1. Read the issue
 
@@ -44,12 +44,8 @@ Run the smallest checks that prove the issue's verification scenario, and note e
 
 Never weaken a test to get a pass, and never report a check you did not run.
 
-## 4. Open the pull request
+## 4. Ship it
 
-Push and open the PR against `main`, ready for review, with the matching
-[template](../../../.github/PULL_REQUEST_TEMPLATE/): the linked issue, what changed, the verification you performed
-and its result, with captioned evidence, and the risk and rollback notes. Open a draft only when essential
-verification or required evidence is missing, and say what would make it ready.
-
-Then ask for a review with the `code-review` skill in a fresh session or subagent, and stop. Once no build or test is
-running, run `cargo clean` in this worktree.
+Open the PR with the [ship skill](../ship/SKILL.md), using the matching
+[template](../../../.github/PULL_REQUEST_TEMPLATE/) and the captioned evidence from step 3. It asks for a review and
+stops. Once no build or test is running, run `cargo clean` in this worktree.
