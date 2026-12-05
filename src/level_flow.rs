@@ -682,19 +682,26 @@ mod tests {
         );
         assert!(results_text(&mut app).contains("Best this session: Full success"));
 
-        // Round 4 (Easy): tracked separately from Normal's best.
+        // Round 4 (Easy): tracked separately from Normal's best, and reaches a lower rating.
         app.world_mut().resource_mut::<SelectedDifficulty>().0 = Difficulty::Easy;
         app.world_mut().despawn(crystal);
-        app.world_mut().spawn((
-            Crystal,
-            Health::new(100.0),
-            Transform::from_xyz(0.0, 0.0, 0.0),
-        ));
+        let crystal = app
+            .world_mut()
+            .spawn((
+                Crystal,
+                Health::new(100.0),
+                Transform::from_xyz(0.0, 0.0, 0.0),
+            ))
+            .id();
         app.enter(GameState::InLevel);
+        app.world_mut().write_message(Damage {
+            target: crystal,
+            amount: 40.0,
+        });
         app.advance_by(Duration::from_secs(5));
         assert_eq!(
             app.world().resource::<BestRatings>().get(Difficulty::Easy),
-            Some(LevelRating::Full)
+            Some(LevelRating::Partial)
         );
         assert_eq!(
             app.world()
@@ -703,13 +710,7 @@ mod tests {
             Some(LevelRating::Full)
         );
 
-        // Round 5 (Easy): a defeat keeps Easy's best and still shows Normal untouched.
-        app.world_mut().resource_mut::<SelectedDifficulty>().0 = Difficulty::Normal;
-        let crystal = app
-            .world_mut()
-            .query_filtered::<Entity, With<Crystal>>()
-            .single(app.world())
-            .unwrap();
+        // Round 5 (Easy): a defeat keeps Easy's own best, shown on its own results screen.
         app.world_mut().despawn(crystal);
         app.enter(GameState::InLevel);
         app.advance_by(Duration::from_secs(1));
@@ -717,6 +718,11 @@ mod tests {
             app.world().resource::<LevelResults>().0.unwrap().outcome(),
             LevelOutcome::Defeat
         );
+        assert_eq!(
+            app.world().resource::<BestRatings>().get(Difficulty::Easy),
+            Some(LevelRating::Partial)
+        );
+        assert!(results_text(&mut app).contains("Best this session: Partial success"));
         assert_eq!(
             app.world()
                 .resource::<BestRatings>()
