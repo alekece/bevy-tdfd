@@ -6,8 +6,8 @@ review, Git hooks or branch-rule changes are part of this pilot. Existing GitHub
 
 ## Intake
 
-Give your runner an explicit instruction, for example: `Deliver issue #77 following workflow.md. Stop when the PR is
-open.` In Copilot CLI, use the existing `/autopilot Deliver issue #77 following workflow.md. Stop when the PR is open.`
+Give your runner an explicit instruction, for example: `Deliver issue #77 following WORKFLOW.md. Stop when the PR is
+open.` In Copilot CLI, use the existing `/autopilot Deliver issue #77 following WORKFLOW.md. Stop when the PR is open.`
 In Codex or Claude Code, use the same instruction as a normal prompt, without the slash command.
 
 1. Read the issue, any accepted design, [AGENTS.md](AGENTS.md), the affected code, callers and tests. Identify the

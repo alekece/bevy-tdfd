@@ -1,6 +1,6 @@
 # Review Guide
 
-Use this rubric for the [code review stage](workflow.md#code-review). Compare the diff with the issue and any
+Use this rubric for the [code review stage](WORKFLOW.md#code-review). Compare the diff with the issue and any
 accepted design. Inspect affected callers, edge cases and the [engineering conventions](AGENTS.md). Check whether
 the evidence distinguishes the requested behavior from the previous behavior, and say what remains unverified.
 
@@ -23,7 +23,7 @@ Classify actual changed files, not the issue, PR text or a classifier's recommen
 level wins, including when author and reviewer assessments differ. If unsure, choose the higher level.
 
 - **High (sensitive):** `.github/` (including CI, ownership and permissions), dependency manifests and lockfiles,
-  `workflow.md`, `REVIEW.md`, agent instructions and skill/config directories at any depth (including `AGENTS.md`,
+  `WORKFLOW.md`, `REVIEW.md`, agent instructions and skill/config directories at any depth (including `AGENTS.md`,
   `CLAUDE.md`, `.agents/`, `.claude/`, `.codex/`), and save-data formats once they exist. Also treat credential,
   security and release-policy changes as sensitive regardless of path. Require explicit human sign-off.
 - **Low:** only when all changes are to `README.md`, ordinary documentation under `docs/`, test-only changes, asset
@@ -31,5 +31,5 @@ level wins, including when author and reviewer assessments differ. If unsure, ch
 - **Medium:** everything else, including gameplay code, shaders and balance data. Changes to `docs/GDD.md`,
   `docs/superpowers/specs/` and `docs/adr/` are at least medium and need the maintainer's explicit sign-off.
 
-See [observe-only approvals](workflow.md#approvals-observe-only) for how to report readiness. Actual rules are
+See [observe-only approvals](WORKFLOW.md#approvals-observe-only) for how to report readiness. Actual rules are
 authoritative for every risk level.

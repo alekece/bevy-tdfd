@@ -64,14 +64,14 @@ The ward lies beneath crops and marks defended ground, not the reach of a melee 
 
 ## Working with agents
 
-Follow the [manual issue-to-PR pilot](workflow.md) in Copilot, Codex or Claude Code. The author verifies and opens a
+Follow the [manual issue-to-PR pilot](WORKFLOW.md) in Copilot, Codex or Claude Code. The author verifies and opens a
 PR, a fresh reviewer examines the change, and the Steward handles individual GitHub events. Readiness is reported
 without approving or merging. The [audit skill](.github/skills/audit/SKILL.md) is separate: it reviews code on `main`.
 
 ## Documentation
 
 - [`AGENTS.md`](AGENTS.md): project conventions and commands.
-- [`workflow.md`](workflow.md): delivery procedure and manual rehearsal.
+- [`WORKFLOW.md`](WORKFLOW.md): delivery procedure and manual rehearsal.
 - [`REVIEW.md`](REVIEW.md): review rules and risk levels.
 - [Agent skills](.github/skills/): how agents verify a change in the game, review and look after open PRs, and
   audit `main`.

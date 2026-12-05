@@ -1,6 +1,6 @@
 # Project conventions
 
-Use [workflow.md](workflow.md) for issue-to-PR delivery. Make the smallest change that fully solves the problem
+Use [WORKFLOW.md](WORKFLOW.md) for issue-to-PR delivery. Make the smallest change that fully solves the problem
 without sacrificing readability or useful tests. Follow existing abstractions; don't introduce speculative ones.
 
 - Use the [game design](docs/GDD.md), [art references](art/references/README.md) and [credits](assets/CREDITS.md).
