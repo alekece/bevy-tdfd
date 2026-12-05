@@ -20,6 +20,7 @@ use crate::hud::CORNER_PANEL_MAX_WIDTH;
 use crate::map::Crystal;
 use crate::mechanics::health::Health;
 use crate::peddler::ShipmentSelection;
+use crate::recruiting::Placement;
 use crate::waves::WaveScript;
 
 const MENU_BACKGROUND: Color = Color::srgb(0.13, 0.18, 0.2);
@@ -314,6 +315,7 @@ fn toggle_pause(
     menu: Query<Entity, With<PauseMenu>>,
     chooser: Query<(), With<ShipmentSelection>>,
     mut paused: ResMut<LevelPaused>,
+    mut placement: ResMut<Placement>,
     mut commands: Commands,
 ) {
     if !keys.just_pressed(KeyCode::Escape) {
@@ -325,6 +327,9 @@ fn toggle_pause(
         // blocks it, so this can only happen here if one slipped open alongside it.
         close_pause_menu(&menu, &mut paused, &mut commands);
     } else if chooser.is_empty() {
+        // Cancels a defender placement in progress: the pause menu covers the field full-screen, so
+        // a click to resume would otherwise land on whatever spot it happens to cover.
+        *placement = Placement::Idle;
         spawn_pause_menu(&mut commands);
         paused.0 = true;
     }
@@ -643,6 +648,7 @@ mod tests {
         let mut app = App::level();
 
         app.add_plugins((HealthPlugin, LevelFlowPlugin))
+            .init_resource::<Placement>()
             .insert_resource(timeline())
             .insert_resource(waves());
         app.world_mut().spawn((
@@ -1063,6 +1069,18 @@ mod tests {
 
         assert!(app.world().resource::<LevelPaused>().0);
         assert_eq!(pause_menu_count(&mut app), 1);
+    }
+
+    #[test]
+    fn opening_the_pause_menu_cancels_an_in_progress_placement() {
+        let mut app = flow_app();
+        app.insert_resource(Placement::Placing {
+            defender: "example".to_owned(),
+        });
+
+        key(&mut app, KeyCode::Escape);
+
+        assert_eq!(*app.world().resource::<Placement>(), Placement::Idle);
     }
 
     #[test]
