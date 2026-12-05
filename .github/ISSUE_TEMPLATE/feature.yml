@@ -5,8 +5,8 @@ body:
   - type: textarea
     id: goal
     attributes:
-      label: What would you like to be able to do, and why?
-      description: Describe who would use the feature and what it would let them do.
+      label: Feature goal
+      description: What would you like to be able to do, and why? Describe who would use the feature.
     validations:
       required: true
   - type: textarea
