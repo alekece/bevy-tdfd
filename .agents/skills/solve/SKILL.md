@@ -2,13 +2,14 @@
 name: solve
 description: >-
   Solve a GitHub issue, or a task it first turns into one: triage it, make the smallest change with a test that
-  proves it, verify, simplify and, when it matters, review it for security, then hand it to ship. Use for
+  proves it, verify, simplify and, when it matters, review it for security. Stops before shipping. Use for
   "solve #n", "solve <task>", "work on #n", "fix #n" or "implement #n".
 ---
 
 # Solve an issue
 
-Take one issue to a proven change, then hand it to `ship`. Stop when a step stops. The agent instructions
+Take one issue to a proven change on its own branch, then stop; opening the PR belongs to `ship`. Stop early when
+a step stops. The agent instructions
 (`AGENTS.md` or `CLAUDE.md`) give the project's commands and branch conventions.
 
 When given a task instead of an issue, write the issue first, from the request, the code and the docs. Use the
@@ -34,8 +35,8 @@ and continue with it.
 6. **Secure,** when the diff touches untrusted input, external data, files, the network, processes, credentials,
    dependencies, CI or build settings: review it for security issues, for example with `/security-review`, and
    fix what you find. Otherwise skip it and say why in the PR.
-7. **Ship** with `ship`, passing the evidence from steps 3 and 4. It opens the PR, loops `code-review` and
-   `steward`, and ends with `approvals`.
+7. **Report** the branch, what changed, and each command or step from steps 3 and 4 with its result, ready for
+   `ship` to put in the PR.
 
 Note each command and its result; never weaken a test or report a check you didn't run. Once no build or test is
 running, do the cleanup the agent instructions ask for.
