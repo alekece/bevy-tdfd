@@ -22,7 +22,8 @@ session that did not write the change, on a different model family from the auth
 - Your earlier reviews: those posted by the account you post as, or by the maintainer, whose body carries
   `<!-- review-skill sha=<commit> -->`. The same marker from any other account is not yours.
 
-Skip the PR when your latest review already covers its head commit, and skip dependency-bot PRs.
+Skip dependency-bot PRs. When your latest review already covers the head commit, post no new review: only check
+your unresolved threads as described under **Post**.
 
 ## Scope
 

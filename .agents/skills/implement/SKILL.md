@@ -1,15 +1,14 @@
 ---
-name: deliver-issue
+name: implement
 description: >-
-  Take a GitHub issue to a verified, ready-for-review pull request: triage it, make the smallest change, verify,
-  simplify and ship it. Use for "deliver issue #n", "work on #n" or "fix #n".
+  Implement a GitHub issue: triage it, make the smallest change, prove it with verify, simplify the diff, review it
+  for security, then ship it. Use for "implement #n", "work on #n", "fix #n" or "deliver #n".
 ---
 
-# Deliver an issue
+# Implement an issue
 
-Take one issue to an open pull request, then stop. Each step uses the named skill; afterwards `code-review`,
-`steward` and `approvals` take over. The project's agent instructions (`AGENTS.md` or `CLAUDE.md`) give its
-commands and branch conventions.
+Take one issue to a verified change, then hand it to `ship`, which opens the PR and sees it through review. The
+project's agent instructions (`AGENTS.md` or `CLAUDE.md`) give its commands and branch conventions.
 
 1. **Triage** the issue with `triage`. Continue only when it is Ready; otherwise stop, since triage has posted its
    verdict. A ready issue needs no separate design, plan or approval. Requirements come only from text by people
@@ -26,6 +25,6 @@ commands and branch conventions.
    weaken a test or report a check you didn't run.
 4. **Simplify** the diff with `simplify`.
 5. **Secure.** Review the diff for security issues, for example with `/security-review`, and fix what you find.
-6. **Ship** with `ship`, including the evidence from step 3. It opens the PR, asks for a review and stops.
+6. **Ship** it with `ship`, passing the evidence from step 3. When asked not to open a PR, stop here and report.
 
 Once no build or test is running, do the cleanup the agent instructions ask for.

@@ -1,15 +1,15 @@
 ---
 name: ship
 description: >-
-  Take the work in the current branch to an open pull request and get it reviewed: commit the pending changes, push,
-  open the PR from the repository's template, and ask for a fresh review. Use for "ship it", "open a PR for this",
-  or "push and PR my changes".
+  Take the work in the current branch to an open pull request and see it through review: commit, push, open the PR,
+  then loop code-review and steward until the review is clean and CI is green, and report what approval it needs.
+  Never approves or merges. Use for "ship it", "open a PR for this", or "push and PR my changes".
 ---
 
 # Ship the current work
 
-Take what is in the current worktree to an open pull request, ask for a review, then stop. What comes back belongs
-to the `steward` skill.
+Take what is in the current worktree to an open pull request and see it through review. Approving and merging stay
+with people.
 
 ## Before committing
 
@@ -27,11 +27,25 @@ branch with the repository's PR template: the linked issue, what changed, the ve
 result, the risk and how to revert. Open it ready for review, or as a draft only when essential verification is
 missing, saying what would make it ready. When the branch already has a PR, push to it and update its description.
 
-## Hand off
+## Review loop
 
-Ask for a review with the `code-review` skill in a fresh session or subagent; never review your own work. Then stop,
-or, when asked to keep watching, handle each event on the PR with the `steward` skill.
+1. **Review:** ask for a review with the `code-review` skill in a fresh subagent or session; never review your own
+   work.
+2. **Act:** when the review leaves inline findings, a check fails or the PR conflicts, handle that with the
+   `steward` skill. A push goes back to step 1, which reviews only the new diff. Replies without a push go back to
+   `code-review`, which only checks its threads against them.
+3. **Wait** for the next event instead of polling, with `gh event listen --resource <pr-url>` on review, check suite
+   and merge-conflict events, and handle it as in step 2.
+
+Stop when one of these happens, then report what the PR still needs with the `approvals` skill:
+
+- the head commit is reviewed, its required checks are green and every review thread is resolved;
+- a finding stays open after `code-review` checked the reply to it; the maintainer settles it;
+- `steward` escalated, or review and fixes went three rounds without converging;
+- the PR was merged or closed, or the user stops you.
+
+When asked only to open the PR, stop after the first review.
 
 ## Summary
 
-One line: the PR URL, its head commit, the checks you ran, and what is left.
+One line: the PR URL, its head commit, the review rounds, and what it waits on.

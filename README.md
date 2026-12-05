@@ -67,24 +67,26 @@ The ward lies beneath crops and marks defended ground, not the reach of a melee 
 Agents follow [`AGENTS.md`](AGENTS.md) and the skills in [`.agents/skills/`](.agents/skills/), which Copilot and
 Codex read. Each stage is started by hand; nothing runs on a schedule.
 
-1. **Deliver:** `deliver-issue` takes an issue to an open PR: `triage` checks it is ready, then the change is made,
-   proven with `verify`, cleaned with `simplify` and opened with `ship`. In Copilot CLI run
-   `/autopilot Deliver issue #77 with the deliver-issue skill`; in Codex `$deliver-issue 77`. Each of these skills
-   also runs on its own, such as `triage` over the open issues.
-2. **Review:** `code-review` reviews the PR in a fresh session against [`REVIEW.md`](REVIEW.md), then only the new
-   diff after each push.
-3. **Steward:** `steward` handles one event on the PR, such as a review, a failed check or a conflict, and escalates
-   with the `needs-attention` label after three tries. To wait for the next event instead of polling, run:
+The full path is `triage` → `implement` → `verify` → `simplify` → security review → `ship` → `code-review` and
+`steward` in a loop → `approvals`. Two commands start it:
 
-   ```sh
-   gh event listen --resource <pr-url> \
-     --event com.github.pull_request.review.submitted.v1 \
-     --event com.github.pull_request.check_suite.status.changed.v1 \
-     --event com.github.pull_request.merge_conflict.v1
-   ```
+1. **`implement`** takes an issue to a verified change: `triage` checks it is ready, then it makes the change, proves
+   it with `verify`, cleans it with `simplify`, reviews it for security and hands it to `ship`. In Copilot CLI run
+   `/autopilot Implement issue #77 with the implement skill`; in Codex `$implement 77`.
+2. **`ship`** opens the PR and loops: `code-review` reviews it in a fresh session against [`REVIEW.md`](REVIEW.md),
+   `steward` fixes what comes back, and each push gets a review of the new diff only. It waits for GitHub events
+   instead of polling, stops on escalation or after three rounds, and finally asks `approvals` what the latest
+   commit still needs under [`.claude/approvals.yml`](.claude/approvals.yml). You approve and squash-merge.
 
-4. **Approvals:** `approvals` reports, in observe mode, what the latest commit still needs under
-   [`.claude/approvals.yml`](.claude/approvals.yml). The maintainer approves and squash-merges.
+Every skill also runs on its own, such as `triage` over the open issues or `steward` on one PR event. To wait for
+the next event yourself, run:
+
+```sh
+gh event listen --resource <pr-url> \
+  --event com.github.pull_request.review.submitted.v1 \
+  --event com.github.pull_request.check_suite.status.changed.v1 \
+  --event com.github.pull_request.merge_conflict.v1
+```
 
 Every skill except `verify` and `audit` holds nothing specific to this project, so they can move to your personal
 skills; project details live in `AGENTS.md`, `REVIEW.md` and the approval policy. Claude Code has its own
