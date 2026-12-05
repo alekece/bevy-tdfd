@@ -11,6 +11,7 @@ defenders to protect the warp crystal.
 One four-minute level is playable with tomatoes, ants and Knight Bunnies. An ant's color shows its strength:
 green, then blue, red and purple. Balance and visuals are still experimental.
 The level is won once its timeline has run out and every enemy is gone; it is lost if the warp crystal breaks.
+The timeline bar at the top right shows the whole level: the current time, each wave and the final sell window.
 
 - Pick a difficulty from the menu, and return to it from the results screen.
 - The farmer walks where you point, plants in free soil-bed cells, harvests ripe crops, eats tomatoes and casts
