@@ -37,7 +37,7 @@ CI's `Required checks` runs all three on changes outside Markdown and `docs/`, a
 
 ## Game, UI and assets
 
-- Ask before changing game direction. When setup or controls change, update the README and the `verify` skill.
+- Ask before changing game direction.
 - The game is mouse-driven with keyboard shortcuts. Keep the HUD and ground cues readable and check visible
   changes against the GDD's [look and sound](docs/GDD.md#look-and-sound). Keep each character's silhouette and colors.
 - Credit third-party or generated assets and check redistribution rights. Keep secrets out of logs, commits and
