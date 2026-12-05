@@ -73,7 +73,7 @@ without approving or merging. The [audit skill](.github/skills/audit/SKILL.md) i
 - [`AGENTS.md`](AGENTS.md): project conventions and commands.
 - [`WORKFLOW.md`](WORKFLOW.md): delivery procedure and manual rehearsal.
 - [`REVIEW.md`](REVIEW.md): review rules and risk levels.
-- [Agent skills](.github/skills/): how agents review and look after open PRs and audit `main`.
+- [Agent skills](.github/skills/): how agents look after open PRs and audit `main`.
 - [Game design document](docs/GDD.md): current game direction.
 - [Farm art references](art/references/): level visual target, scale lineup and character turnarounds.
 - [Feature designs](docs/superpowers/specs/): what each change set out to do. `docs/adr/`: architecture decisions.
