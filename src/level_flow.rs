@@ -452,9 +452,11 @@ fn update_results(
     let Some(result) = result.0 else {
         return;
     };
+    // Floor rather than round so the displayed percentage never crosses a rating threshold the
+    // actual health stayed on the other side of (for example 49.5% must not read as "50%").
     let mut lines = vec![format!(
         "Warp Crystal: {:.0}% remaining",
-        result.crystal_health_percent()
+        result.crystal_health_percent().floor()
     )];
 
     if let Some(rating) = result.rating() {
@@ -615,9 +617,10 @@ mod tests {
     }
 
     #[test]
-    fn best_rating_is_kept_across_replays_on_the_same_difficulty() {
+    fn best_rating_is_kept_per_difficulty_across_replays() {
         let mut app = flow_app();
 
+        // Round 1 (Normal): 55% remaining is a partial success.
         let crystal = app
             .world_mut()
             .query_filtered::<Entity, With<Crystal>>()
@@ -634,17 +637,20 @@ mod tests {
                 .get(Difficulty::Normal),
             Some(LevelRating::Partial)
         );
+        assert!(results_text(&mut app).contains("Best this session: Partial success"));
 
-        // Replay with a fresh, full-health crystal: the best rating should improve.
+        // Round 2 (Normal): a full-health replay raises the best.
         app.world_mut().despawn(crystal);
-        app.world_mut().spawn((
-            Crystal,
-            Health::new(100.0),
-            Transform::from_xyz(0.0, 0.0, 0.0),
-        ));
+        let crystal = app
+            .world_mut()
+            .spawn((
+                Crystal,
+                Health::new(100.0),
+                Transform::from_xyz(0.0, 0.0, 0.0),
+            ))
+            .id();
         app.enter(GameState::InLevel);
         app.advance_by(Duration::from_secs(5));
-
         assert_eq!(
             app.world().resource::<LevelResults>().0.unwrap().rating(),
             Some(LevelRating::Full)
@@ -655,8 +661,50 @@ mod tests {
                 .get(Difficulty::Normal),
             Some(LevelRating::Full)
         );
+        assert!(results_text(&mut app).contains("Best this session: Full success"));
 
-        // Replay to a defeat: the earlier, better rating stays recorded.
+        // Round 3 (Normal): a worse victory does not lower the recorded best.
+        app.enter(GameState::InLevel);
+        app.world_mut().write_message(Damage {
+            target: crystal,
+            amount: 40.0,
+        });
+        app.advance_by(Duration::from_secs(5));
+        assert_eq!(
+            app.world().resource::<LevelResults>().0.unwrap().rating(),
+            Some(LevelRating::Partial)
+        );
+        assert_eq!(
+            app.world()
+                .resource::<BestRatings>()
+                .get(Difficulty::Normal),
+            Some(LevelRating::Full)
+        );
+        assert!(results_text(&mut app).contains("Best this session: Full success"));
+
+        // Round 4 (Easy): tracked separately from Normal's best.
+        app.world_mut().resource_mut::<SelectedDifficulty>().0 = Difficulty::Easy;
+        app.world_mut().despawn(crystal);
+        app.world_mut().spawn((
+            Crystal,
+            Health::new(100.0),
+            Transform::from_xyz(0.0, 0.0, 0.0),
+        ));
+        app.enter(GameState::InLevel);
+        app.advance_by(Duration::from_secs(5));
+        assert_eq!(
+            app.world().resource::<BestRatings>().get(Difficulty::Easy),
+            Some(LevelRating::Full)
+        );
+        assert_eq!(
+            app.world()
+                .resource::<BestRatings>()
+                .get(Difficulty::Normal),
+            Some(LevelRating::Full)
+        );
+
+        // Round 5 (Easy): a defeat keeps Easy's best and still shows Normal untouched.
+        app.world_mut().resource_mut::<SelectedDifficulty>().0 = Difficulty::Normal;
         let crystal = app
             .world_mut()
             .query_filtered::<Entity, With<Crystal>>()
@@ -665,7 +713,6 @@ mod tests {
         app.world_mut().despawn(crystal);
         app.enter(GameState::InLevel);
         app.advance_by(Duration::from_secs(1));
-
         assert_eq!(
             app.world().resource::<LevelResults>().0.unwrap().outcome(),
             LevelOutcome::Defeat
@@ -676,6 +723,41 @@ mod tests {
                 .get(Difficulty::Normal),
             Some(LevelRating::Full)
         );
+    }
+
+    #[test]
+    fn displayed_health_percent_stays_on_the_rating_side_of_its_threshold() {
+        let mut app = flow_app();
+        let crystal = app
+            .world_mut()
+            .query_filtered::<Entity, With<Crystal>>()
+            .single(app.world())
+            .unwrap();
+        // 49.5% remaining would round up to "50% remaining" while still rating as a low success.
+        app.world_mut().write_message(Damage {
+            target: crystal,
+            amount: 50.5,
+        });
+        app.advance_by(Duration::from_secs(5));
+
+        assert_eq!(
+            app.world().resource::<LevelResults>().0.unwrap().rating(),
+            Some(LevelRating::Low)
+        );
+        let text = results_text(&mut app);
+        assert!(text.contains("49% remaining"), "got: {text}");
+        assert!(text.contains("Rating: Low success"));
+    }
+
+    fn results_text(app: &mut App) -> String {
+        let world = app.world_mut();
+
+        world
+            .query_filtered::<&Text, With<ResultsText>>()
+            .single(world)
+            .unwrap()
+            .0
+            .clone()
     }
 
     fn state(app: &App) -> GameState {
