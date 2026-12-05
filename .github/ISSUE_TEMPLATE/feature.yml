@@ -3,10 +3,10 @@ description: Request a change with a concrete way to verify it.
 labels: [enhancement]
 body:
   - type: textarea
-    id: problem
+    id: goal
     attributes:
-      label: What problem should this solve?
-      description: Describe who needs this change, and why.
+      label: What would you like to be able to do, and why?
+      description: Describe who would use the feature and what it would let them do.
     validations:
       required: true
   - type: textarea
