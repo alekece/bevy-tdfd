@@ -34,5 +34,5 @@ without sacrificing readability or useful tests. Follow existing abstractions; d
 - `cargo +nightly fmt --all --check`
 - `cargo clippy -p bevy-tdfd --all-targets --locked -- -D warnings`
 - `cargo test -p bevy-tdfd --locked <test-filter>` (use an affected module or test name).
-- See [README](README.md#checks) for the full CI commands and [game verification](.github/skills/verify/SKILL.md)
+- See [README](README.md#checks) for the full CI commands and [game verification](WORKFLOW.md#game-verification)
   for capturing evidence.

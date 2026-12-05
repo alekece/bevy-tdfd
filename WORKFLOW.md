@@ -35,15 +35,31 @@ In Codex or Claude Code, use the same instruction as a normal prompt, without th
    verify form and workflow changes with applicable validation. Check instructions and links for docs-only changes.
    Don't routinely repeat the full CI locally. Inspect security-sensitive changes before pushing. Keep GitHub write
    credentials out of verification processes; don't execute untrusted code in a credentialed or shared environment.
-3. For player-facing changes, exercise the running game when practical using the
-   [game verification guide](.github/skills/verify/SKILL.md). Include the steps, observed behavior and, for visible
-   changes, captioned evidence in the PR body: a screenshot for static appearance or a clip for motion or interaction.
+3. For player-facing changes, follow [game verification](#game-verification) when practical. Include the steps,
+   observed behavior and, for visible changes, captioned evidence in the PR body.
 4. Open against `main` using the matching [PR template](.github/PULL_REQUEST_TEMPLATE/). Link the issue, describe
    the change, list actual commands or steps and their results, note gaps, and record risk and rollback. Open a
    draft if essential verification or required player-visible evidence is missing; say what would make it ready.
    Use the authorized personal login for media uploads, which do not accept app tokens.
    Never claim unrun checks passed. The creator hands off at PR creation. After local builds and tests stop, run
    `cargo clean` only in this task's worktree.
+
+### Game verification
+
+- **Browser preview:** from the worktree, run `docker compose -p <worktree-folder> up --build -d` and open
+  <http://localhost:8080>. Stop it with `docker compose -p <worktree-folder> down` when done. The first WASM build
+  takes about ten minutes. If it stalls after Cargo finishes, retry with `BUILDX_BUILDER=default`.
+- **Desktop:** run `cargo run --features dev` for audio, hot reload or native input, or if another worktree is using
+  port 8080. Don't interrupt another preview.
+- Click the canvas to focus it, then use the [game controls](README.md#current-prototype) to exercise the change
+  and nearby behavior. Check [look and sound](docs/GDD.md#look-and-sound) and
+  [character silhouettes and colors](art/references/README.md#character-turnarounds) when relevant. The farm visual
+  target is concept art, not a layout to copy. The level clock runs in real time; use the HUD for wave timing.
+  Browser 404s for `favicon.ico` and `*.meta` files are expected.
+- Capture the full 1280×720 canvas element, not the viewport. Use a screenshot for static changes and a short clip
+  for motion or interaction. For a GIF, capture evenly spaced frames named `frame-001.png`, `frame-002.png`, etc.,
+  then use `convert -delay 30 -loop 0 frame-*.png clip.gif` for frames spaced 300 ms apart. Save evidence under
+  the ignored `.playwright-mcp/` directory and caption it in the PR body with what it shows and the commit SHA.
 
 ## Code review
 
