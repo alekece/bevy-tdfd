@@ -619,12 +619,13 @@ mod tests {
     use crate::farmer::testing::{Farm, SEED};
     use crate::farmer::{Farmer, FarmerPlugin, SeedConfig};
     use crate::game::{Difficulty, DifficultySettings, GameState, SelectedDifficulty, Timeline};
-    use crate::map::Crystal;
     use crate::map::testing::layout;
+    use crate::map::{Crystal, Peddler};
     use crate::mechanics::harvest::HarvestPlugin;
     use crate::mechanics::health::{Damage, Health, HealthPlugin};
     use crate::mechanics::inventory::Inventory;
-    use crate::mechanics::trade::Gold;
+    use crate::mechanics::trade::{Gold, Trade};
+    use crate::peddler::{PeddlerConfig, PeddlerPlugin};
     use crate::stage::CursorGround;
     use crate::testing::{STEP, TestApp};
     use crate::waves::Wave;
@@ -645,6 +646,13 @@ mod tests {
     }
 
     fn flow_app() -> App {
+        let mut app = flow_app_before_start();
+        app.enter(GameState::InLevel);
+
+        app
+    }
+
+    fn flow_app_before_start() -> App {
         let mut app = App::level();
 
         app.add_plugins((HealthPlugin, LevelFlowPlugin))
@@ -656,7 +664,6 @@ mod tests {
             Health::new(100.0),
             Transform::from_xyz(0.0, 0.0, 0.0),
         ));
-        app.enter(GameState::InLevel);
 
         app
     }
@@ -997,16 +1004,6 @@ mod tests {
         );
     }
 
-    fn key(app: &mut App, key: KeyCode) {
-        app.world_mut()
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .press(key);
-        app.update();
-        app.world_mut()
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .reset_all();
-    }
-
     fn pause_menu_count(app: &mut App) -> usize {
         let world = app.world_mut();
 
@@ -1017,70 +1014,75 @@ mod tests {
     }
 
     #[test]
-    fn escape_opens_the_pause_menu_and_freezes_the_level() {
-        let mut app = flow_app();
-
-        key(&mut app, KeyCode::Escape);
-
-        assert!(app.world().resource::<LevelPaused>().0);
-        assert_eq!(pause_menu_count(&mut app), 1);
-
-        let elapsed_when_paused = app.world().resource::<LevelClock>().elapsed();
-        app.advance_by(Duration::from_secs(1));
-        assert_eq!(
-            app.world().resource::<LevelClock>().elapsed(),
-            elapsed_when_paused
-        );
-
-        key(&mut app, KeyCode::Escape);
-
-        assert!(!app.world().resource::<LevelPaused>().0);
-        assert_eq!(pause_menu_count(&mut app), 0);
-    }
-
-    #[test]
-    fn escape_freezes_the_level_on_the_very_frame_it_is_pressed() {
-        let mut app = flow_app();
-        let elapsed_before_pausing = app.world().resource::<LevelClock>().elapsed();
-
-        key(&mut app, KeyCode::Escape);
-
-        assert_eq!(
-            app.world().resource::<LevelClock>().elapsed(),
-            elapsed_before_pausing
-        );
-    }
-
-    #[test]
-    fn escape_closes_an_open_cargo_chooser_instead_of_pausing() {
-        let mut app = flow_app();
-        let chooser = app.world_mut().spawn(ShipmentSelection::default()).id();
-
-        key(&mut app, KeyCode::Escape);
-
-        assert!(!app.world().resource::<LevelPaused>().0);
-        assert_eq!(pause_menu_count(&mut app), 0);
-        assert!(app.world().get_entity(chooser).is_ok());
-
-        app.world_mut()
-            .entity_mut(chooser)
-            .remove::<ShipmentSelection>();
-        key(&mut app, KeyCode::Escape);
-
-        assert!(app.world().resource::<LevelPaused>().0);
-        assert_eq!(pause_menu_count(&mut app), 1);
-    }
-
-    #[test]
-    fn opening_the_pause_menu_cancels_an_in_progress_placement() {
+    fn escape_toggles_the_pause_menu_and_freezes_the_level_immediately() {
         let mut app = flow_app();
         app.insert_resource(Placement::Placing {
             defender: "example".to_owned(),
         });
+        let elapsed_before_pausing = app.world().resource::<LevelClock>().elapsed();
 
-        key(&mut app, KeyCode::Escape);
+        app.tap_key(KeyCode::Escape);
 
+        assert!(app.world().resource::<LevelPaused>().0);
+        assert_eq!(pause_menu_count(&mut app), 1);
         assert_eq!(*app.world().resource::<Placement>(), Placement::Idle);
+        assert_eq!(
+            app.world().resource::<LevelClock>().elapsed(),
+            elapsed_before_pausing,
+            "the level clock should freeze on the frame Escape is pressed"
+        );
+
+        app.advance_by(Duration::from_secs(1));
+        assert_eq!(
+            app.world().resource::<LevelClock>().elapsed(),
+            elapsed_before_pausing,
+            "the level clock should stay frozen while paused"
+        );
+
+        app.tap_key(KeyCode::Escape);
+
+        assert!(!app.world().resource::<LevelPaused>().0);
+        assert_eq!(pause_menu_count(&mut app), 0);
+    }
+
+    #[test]
+    fn escape_closes_the_cargo_chooser_before_it_can_pause_the_level() {
+        let mut app = flow_app_before_start();
+        app.add_plugins(PeddlerPlugin)
+            .insert_resource(PeddlerConfig {
+                trip_duration: Duration::from_secs(1),
+            });
+        let seller = app
+            .world_mut()
+            .spawn((Farmer, Inventory::default(), Gold::new(0)))
+            .id();
+        app.world_mut().spawn((
+            Peddler,
+            Trade::default(),
+            MeshMaterial3d::<StandardMaterial>::default(),
+        ));
+        app.enter(GameState::InLevel);
+
+        app.tap_key(KeyCode::KeyS);
+        assert!(
+            app.world().get::<ShipmentSelection>(seller).is_some(),
+            "S should open the cargo chooser"
+        );
+
+        app.tap_key(KeyCode::Escape);
+        assert!(
+            !app.world().resource::<LevelPaused>().0,
+            "Escape should leave the level unpaused when the chooser is open"
+        );
+        assert_eq!(pause_menu_count(&mut app), 0);
+        assert!(
+            app.world().get::<ShipmentSelection>(seller).is_none(),
+            "Escape should close the cargo chooser"
+        );
+
+        app.tap_key(KeyCode::Escape);
+        assert!(app.world().resource::<LevelPaused>().0);
+        assert_eq!(pause_menu_count(&mut app), 1);
     }
 
     #[test]
@@ -1092,7 +1094,7 @@ mod tests {
             Duration::ZERO
         );
 
-        key(&mut app, KeyCode::Escape);
+        app.tap_key(KeyCode::Escape);
         let button = app.world_mut().spawn(MenuAction::Retry).id();
         app.world_mut().trigger(Activate { entity: button });
 
@@ -1112,7 +1114,7 @@ mod tests {
     fn quitting_from_the_pause_menu_returns_to_the_menu() {
         let mut app = flow_app();
 
-        key(&mut app, KeyCode::Escape);
+        app.tap_key(KeyCode::Escape);
         let button = app.world_mut().spawn(MenuAction::Quit).id();
         app.world_mut().trigger(Activate { entity: button });
         app.update();
