@@ -1,5 +1,5 @@
 ---
-name: review
+name: code-review
 description: Independently review an open pull request for the issue-to-PR pilot. Use for "review PR #n".
 ---
 
