@@ -10,5 +10,5 @@ rustc-ice-*.txt
 *.blend1
 *.blend2
 
-# Browser tool output: screenshots, clips and page snapshots used as PR evidence
+# Verification evidence: screenshots, clips and page snapshots used as PR evidence
 .playwright-mcp/
