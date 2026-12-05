@@ -10,8 +10,7 @@ plan approval: ask only when a missing decision would change the outcome.
 
 ## Commands
 
-- Run: `cargo run --features dev`, or `docker compose up --build` for the
-  [browser preview](README.md#local-browser-preview).
+- Run: `cargo run --features dev`, or `docker compose up --build` for the browser preview at `localhost:8080`.
 - Format: `cargo +nightly fmt --all` (nightly is required for import grouping).
 - Lint: `cargo clippy --all-targets --locked -- -D warnings`
 - Test: `cargo test --locked <filter>`, where the filter is the affected module or test; drop it for shared code.
@@ -38,7 +37,7 @@ CI's `Required checks` runs all three on changes outside Markdown and `docs/`, a
 
 ## Game, UI and assets
 
-- Ask before changing game direction. Keep the [README](README.md) current when setup or controls change.
+- Ask before changing game direction. When setup or controls change, update the README and the `verify` skill.
 - The game is mouse-driven with keyboard shortcuts. Keep the HUD and ground cues readable and check visible
   changes against the GDD's [look and sound](docs/GDD.md#look-and-sound). Keep each character's silhouette and colors.
 - Credit third-party or generated assets and check redistribution rights. Keep secrets out of logs, commits and

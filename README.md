@@ -62,46 +62,10 @@ Each Knight Bunny's Defender Area stays marked on the ground, even when the bunn
 Hover the bunny to brighten its ring. While hiring, a broken terracotta ring marks a blocked spot.
 The ward lies beneath crops and marks defended ground, not the reach of a melee attack.
 
-## Working with agents
-
-Agents follow [`AGENTS.md`](AGENTS.md) and the skills in [`.agents/skills/`](.agents/skills/), which Copilot and
-Codex read. Each stage is started by hand; nothing runs on a schedule.
-
-`solve` takes one issue to a proven change and hands it to `ship`: `triage` → change with a test that proves it →
-`verify` → `simplify` → security review → `ship`, which loops `code-review` and `steward` and ends with
-`approvals`. In Copilot CLI run `/autopilot Solve issue #77 with the solve skill`; in Codex `$solve 77`. Given a
-task instead of an issue, `solve` first writes and opens the issue, asking you any decision it leaves open.
-
-- **`triage`** checks an issue is ready, or asks the one decision that blocks it.
-- **`verify`** proves the issue's scenario: a headless test for game rules, the running game for what players see.
-- **`simplify`** removes what the diff doesn't need.
-- **`ship`** opens the PR and loops: `code-review` reviews it in a fresh session against [`REVIEW.md`](REVIEW.md),
-  `steward` fixes what comes back, and each push gets a review of the new diff only. It waits for GitHub events
-  instead of polling, stops on escalation or after three rounds, and finally asks `approvals` what the latest commit
-  still needs under [`.claude/approvals.yml`](.claude/approvals.yml). You approve and squash-merge.
-
-Every skill also runs on its own, such as `triage` over the open issues or `steward` on one PR event. To wait for
-the next event yourself, run:
-
-```sh
-gh event listen --resource <pr-url> \
-  --event com.github.pull_request.review.submitted.v1 \
-  --event com.github.pull_request.check_suite.status.changed.v1 \
-  --event com.github.pull_request.merge_conflict.v1
-```
-
-Every skill except `verify` and `audit` holds nothing specific to this project, so they can move to your personal
-skills; project details live in `AGENTS.md`, `REVIEW.md` and the approval policy. Claude Code has its own
-`/ship`, `/simplify`, `/code-review` and `/steward`, so `.claude/skills/` links only the others. The `audit`
-skill reviews code already on `main`.
-
 ## Documentation
 
-- [`AGENTS.md`](AGENTS.md): project conventions and commands.
-- [`REVIEW.md`](REVIEW.md): what reviewers flag.
-- [`.claude/approvals.yml`](.claude/approvals.yml): which changes need a person's approval.
-- [Agent skills](.agents/skills/): how agents triage and solve issues, verify in game, ship, review, look after
-  PRs and audit.
+- [`AGENTS.md`](AGENTS.md), [`REVIEW.md`](REVIEW.md), [`.claude/approvals.yml`](.claude/approvals.yml) and
+  [`.agents/skills/`](.agents/skills/): instructions for coding agents.
 - [Game design document](docs/GDD.md): current game direction.
 - [Farm art references](art/references/): level visual target, scale lineup and character turnarounds.
 - [Feature designs](docs/superpowers/specs/): what each change set out to do. `docs/adr/`: architecture decisions.

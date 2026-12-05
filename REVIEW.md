@@ -19,7 +19,7 @@ Style and naming are Nit at most.
   clip instead.
 - The [engineering principles](AGENTS.md#rust-and-bevy-principles): rules on the owning type, explicit timing and
   ordering, entity lifetimes.
-- A player-visible change keeps the README's controls accurate and comes with a screenshot or clip.
+- A player-visible change keeps the documented controls accurate.
 - New third-party or generated assets are credited in `assets/CREDITS.md`.
 
 ## Keep it quiet

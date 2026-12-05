@@ -28,9 +28,17 @@ Only for visuals, HUD, controls or feel. Exercise the scenario and the nearby be
   `docker compose -p <worktree-folder> down`.
 - **Desktop**, for audio, hot reload or native input: `cargo run --features dev`.
 
-Click the canvas, then use the controls in the [README](../../../README.md#current-prototype). Check a visible
-change against the GDD's [look and sound](../../../docs/GDD.md#look-and-sound) and a character against its
+Click the canvas, then use the controls below. Check a visible change against the GDD's
+[look and sound](../../../docs/GDD.md#look-and-sound) and a character against its
 [turnaround](../../../art/references/README.md#character-turnarounds): silhouette and colors.
+
+## Controls
+
+- Menu: `1`, `2` or `3` picks a difficulty. Results: `R` returns to the menu.
+- Right-click a free soil cell to plant, a ripe crop to harvest, or open ground to walk.
+- `G` casts Growth Boost, `E` eats, and `K` then left-click hires a Knight Bunny.
+- Left-click the peddler or press `S` to sell: up/down picks goods, left/right sets the quantity, Enter sends and
+  Esc cancels.
 
 ## Evidence
 
