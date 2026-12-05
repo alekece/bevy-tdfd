@@ -67,9 +67,10 @@ The ward lies beneath crops and marks defended ground, not the reach of a melee 
 Agents follow [`AGENTS.md`](AGENTS.md) and the skills in [`.agents/skills/`](.agents/skills/), which Copilot and
 Codex read. Each stage is started by hand; nothing runs on a schedule.
 
-1. **Deliver:** `deliver-issue` takes an issue to a verified change, then `ship` opens the PR and asks for a review.
-   In Copilot CLI run `/autopilot Deliver issue #77 with the deliver-issue skill`; in Codex `$deliver-issue 77`.
-   For work that doesn't start from an issue, run `ship` on its own.
+1. **Deliver:** `deliver-issue` takes an issue to an open PR: `triage` checks it is ready, then the change is made,
+   proven with `verify`, cleaned with `simplify` and opened with `ship`. In Copilot CLI run
+   `/autopilot Deliver issue #77 with the deliver-issue skill`; in Codex `$deliver-issue 77`. Each of these skills
+   also runs on its own, such as `triage` over the open issues.
 2. **Review:** `code-review` reviews the PR in a fresh session against [`REVIEW.md`](REVIEW.md), then only the new
    diff after each push.
 3. **Steward:** `steward` handles one event on the PR, such as a review, a failed check or a conflict, and escalates
@@ -85,9 +86,10 @@ Codex read. Each stage is started by hand; nothing runs on a schedule.
 4. **Approvals:** `approvals` reports, in observe mode, what the latest commit still needs under
    [`.claude/approvals.yml`](.claude/approvals.yml). The maintainer approves and squash-merges.
 
-`ship`, `code-review`, `steward` and `approvals` hold nothing specific to this game, so they can move to your
-personal skills. Claude Code has its own `/ship`, `/code-review` and `/steward`, so `.claude/skills/` links only
-`deliver-issue`, `verify`, `approvals` and `audit`. The `audit` skill reviews code already on `main`.
+Every skill except `verify` and `audit` holds nothing specific to this project, so they can move to your personal
+skills; project details live in `AGENTS.md`, `REVIEW.md` and the approval policy. Claude Code has its own
+`/ship`, `/simplify`, `/code-review` and `/steward`, so `.claude/skills/` links only the others. The `audit`
+skill reviews code already on `main`.
 
 ## Documentation
 
