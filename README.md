@@ -9,21 +9,16 @@ defenders to protect the warp crystal.
 ## Current prototype
 
 One four-minute level is playable with tomatoes, ants and Knight Bunnies. An ant's color shows its strength:
-green, then blue, red and purple. The farmer can plant, harvest, sell, eat tomatoes and cast Growth Boost.
-Balance and visuals are still experimental.
+green, then blue, red and purple. Balance and visuals are still experimental.
 The level is won once its timeline has run out and every enemy is gone; it is lost if the warp crystal breaks.
 
-To sell, left-click the peddler (he glows under the cursor) or press `S` to pack his cargo: up/down selects
-goods, left/right sets the quantity, Enter sends, and Esc cancels. Farming continues. While he is away he
-fades and the panel shows when he returns; gold arrives then, and hiring is unavailable until he is back.
-
-- Menu: choose a difficulty with the buttons or `1`, `2` and `3`.
-- Right-click a free cell in a soil bed to plant, a ripe crop to harvest, or open ground to walk.
-  The gold preview shows the snapped footprint; red means planting is blocked. The preview hides while you
-  choose cargo. Rabbits harvest on their own.
-- `G` casts Growth Boost, `E` eats, `S` or left-clicking the peddler sells, and `K` then left-click hires a
-  Knight Bunny; while hiring, a left click always places the bunny.
-- Results: press `R` to return to the menu.
+- Pick a difficulty from the menu, and return to it from the results screen.
+- The farmer walks where you point, plants in free soil-bed cells, harvests ripe crops, eats tomatoes and casts
+  Growth Boost. A gold preview shows where a crop will go; red means planting is blocked. Rabbits harvest on their
+  own.
+- Hire Knight Bunnies to defend the farm.
+- Send the peddler away with a cargo of goods to sell. Farming continues while he travels: he fades, the panel
+  shows when he returns, and his gold arrives then. Hiring is unavailable until he is back.
 
 ## Run
 
