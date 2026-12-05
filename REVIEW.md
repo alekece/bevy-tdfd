@@ -23,6 +23,7 @@ Style and naming are Nit at most.
 ## Keep it quiet
 
 - Report at most three Nits. Skip `Cargo.lock` and binary art files.
+- Don't report what CI already enforces: formatting, clippy warnings and failing tests.
 - Behavior claims need a file and line, and say whether they are confirmed or a hypothesis.
 - Tag problems the PR didn't introduce as Pre-existing; they don't block it.
 - Name the class of a bug so the author fixes every instance. Never repeat a finding already posted.

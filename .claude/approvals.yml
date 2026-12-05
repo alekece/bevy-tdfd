@@ -3,9 +3,11 @@
 version: 1
 mode: observe
 rules:
-  - purpose: "Documentation, asset credits and art references are low risk and need no approval."
+  - purpose: "Documentation, asset credits and art references need a person, unless only trusted authors wrote them."
     paths: ["README.md", "docs/**", "art/**", "assets/CREDITS.md"]
-    verdict: { claude: comments, seats: 0 }
+    verdict: { claude: comments, seats: [{ count: 1, from: [humans, "!pr/opened_by"] }] }
+    override:
+      - { if: "ALL pr/authors = ['alekece', bot:alekece-worker]", verdict: { claude: comments, seats: 0 } }
 
   - purpose: "Game code, shaders and level data need a person who didn't open the PR."
     paths: ["**", "!README.md", "!docs/**", "!art/**", "!assets/CREDITS.md"]

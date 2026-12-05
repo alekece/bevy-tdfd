@@ -35,7 +35,11 @@ Skip the PR when your latest review already covers its head commit, and skip dep
 
 Ask whether the change solves the issue, fits the code around it, and breaks anything else. On a bug fix, look for
 the root cause. Check that the evidence would tell the new behavior from the old one, and say what it leaves
-unverified. `REVIEW.md` says what counts as Important in this repository.
+unverified. `REVIEW.md` says what counts as Important in this repository. Flag code that breaks a convention in the
+agent instructions, and changes that make one of their lines out of date.
+
+Match the depth to the risk: a quick pass when the approval policy lets every changed file merge without a person,
+a thorough one when a file always needs a person.
 
 Confirm every finding before posting it: reproduce it, or trace the input, state or ordering that fails. When you
 can, have a separate agent check each one against the code. Drop what you cannot confirm and findings that are only

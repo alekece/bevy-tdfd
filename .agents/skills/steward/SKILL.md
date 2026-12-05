@@ -29,11 +29,13 @@ with `gh event listen --resource <pr-url> --event <types>` and handle it the sam
 ## Act
 
 - **A check failed on the head commit:** read the log, reproduce the failure and fix its cause. Rerun the failed
-  jobs once instead when the cause is clearly outside the change, such as the runner or the network.
+  jobs once instead when the cause is clearly outside the change, such as the runner or the network. Never skip a
+  flaky test, add a sleep or retry it until it passes: find the cause, or escalate.
 - **A merge conflict:** merge the base branch in and resolve it, keeping the intent of both sides. Never rebase or
   force-push.
-- **Review feedback:** fix what is clearly right; otherwise reply with your reason. Reply on every thread. Resolve
-  only a thread whose author asked you to; the reviewer resolves its own.
+- **Review feedback:** fix what is clearly right; otherwise reply with your reason. Reply on every thread. Fix a Nit
+  only in a push you are making anyway; each push costs another review round. Resolve only a thread whose author
+  asked you to; the reviewer resolves its own.
 - **An answer to your escalation:** check that it comes from the maintainer, then follow it.
 - **Checks green and no open feedback:** nothing to fix; report that the PR is ready for `approvals`.
 

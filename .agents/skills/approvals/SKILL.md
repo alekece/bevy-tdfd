@@ -30,8 +30,9 @@ Without a policy file, report the branch rules and code owners as the requiremen
    rule's seats must each be filled; one person can fill seats in several rules. Name every rule that adds a
    requirement, so a sensitive-path rule shows even when another rule asks the same. A file no rule covers needs a
    person.
-3. When a rule depends on something you cannot evaluate, such as an `if`, an `override` or a classifier, keep its
-   own verdict and say which condition you skipped.
+3. Evaluate an `if` or `override` whose condition reads facts you can check on GitHub, such as `pr/authors`,
+   `pr/opened_by`, file counts or the base branch. When a condition reads a classifier or anything else you cannot
+   check, keep the rule's own verdict and say which condition you skipped.
 4. Count the seats filled on the head commit: approvals from people with write access, leaving out the accounts a
    seat excludes, such as `"!pr/opened_by"` or `"!pr/authors"`. Bots and agents never fill a person's seat, and
    approvals of older commits don't count.
