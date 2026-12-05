@@ -18,6 +18,7 @@ use crate::game::{
 use crate::hud::CORNER_PANEL_MAX_WIDTH;
 use crate::map::Crystal;
 use crate::mechanics::health::Health;
+use crate::peddler::ShipmentSelection;
 use crate::waves::WaveScript;
 
 const MENU_BACKGROUND: Color = Color::srgb(0.13, 0.18, 0.2);
@@ -150,7 +151,9 @@ impl Plugin for LevelFlowPlugin {
             )
             .add_systems(OnEnter(GameState::InLevel), (reset_result, spawn_timeline))
             .add_systems(Update, update_timeline.in_set(GameSet::Presentation))
-            .add_systems(Update, toggle_pause.run_if(in_state(GameState::InLevel)))
+            // `PreUpdate` so pausing takes effect before this same frame's fixed simulation step,
+            // not just the next frame's.
+            .add_systems(PreUpdate, toggle_pause.run_if(in_state(GameState::InLevel)))
             .add_systems(FixedUpdate, check_level_end.in_set(GameSet::Outcome))
             .add_systems(OnEnter(GameState::Restarting), restart_level)
             .add_systems(OnEnter(GameState::Results), spawn_results);
@@ -298,14 +301,16 @@ fn reset_result(mut result: ResMut<LevelResults>) {
     result.0 = None;
 }
 
-/// Opens or closes the pause menu on `Escape`, pausing and resuming the level in step.
+/// Opens or closes the pause menu on `Escape`, pausing and resuming the level in step. Yields the
+/// key to an open cargo chooser, which already closes itself on `Escape`.
 fn toggle_pause(
     keys: Res<ButtonInput<KeyCode>>,
     menu: Query<Entity, With<PauseMenu>>,
+    chooser: Query<(), With<ShipmentSelection>>,
     mut paused: ResMut<LevelPaused>,
     mut commands: Commands,
 ) {
-    if !keys.just_pressed(KeyCode::Escape) {
+    if !keys.just_pressed(KeyCode::Escape) || !chooser.is_empty() {
         return;
     }
 
@@ -1017,6 +1022,39 @@ mod tests {
 
         assert!(!app.world().resource::<LevelPaused>().0);
         assert_eq!(pause_menu_count(&mut app), 0);
+    }
+
+    #[test]
+    fn escape_freezes_the_level_on_the_very_frame_it_is_pressed() {
+        let mut app = flow_app();
+        let elapsed_before_pausing = app.world().resource::<LevelClock>().elapsed();
+
+        key(&mut app, KeyCode::Escape);
+
+        assert_eq!(
+            app.world().resource::<LevelClock>().elapsed(),
+            elapsed_before_pausing
+        );
+    }
+
+    #[test]
+    fn escape_closes_an_open_cargo_chooser_instead_of_pausing() {
+        let mut app = flow_app();
+        let chooser = app.world_mut().spawn(ShipmentSelection::default()).id();
+
+        key(&mut app, KeyCode::Escape);
+
+        assert!(!app.world().resource::<LevelPaused>().0);
+        assert_eq!(pause_menu_count(&mut app), 0);
+        assert!(app.world().get_entity(chooser).is_ok());
+
+        app.world_mut()
+            .entity_mut(chooser)
+            .remove::<ShipmentSelection>();
+        key(&mut app, KeyCode::Escape);
+
+        assert!(app.world().resource::<LevelPaused>().0);
+        assert_eq!(pause_menu_count(&mut app), 1);
     }
 
     #[test]
