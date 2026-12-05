@@ -16,9 +16,11 @@ The level is won once its timeline has run out and every enemy is gone; it is lo
 - The farmer walks where you point, plants in free soil-bed cells, harvests ripe crops, eats tomatoes and casts
   Growth Boost. A gold preview shows where a crop will go; red means planting is blocked. Rabbits harvest on their
   own.
+- Shift + right-click a crop, ripe or not, to remove it and free its cells; it gives no harvest and no seed back.
 - Hire Knight Bunnies to defend the farm.
-- Send the peddler away with a cargo of goods to sell. Farming continues while he travels: he fades, the panel
-  shows when he returns, and his gold arrives then. Hiring is unavailable until he is back.
+- Send the peddler away with a cargo of goods to sell: left-click him (he glows under the cursor) or press `S`
+  to pack his cargo. Farming continues while he travels: he fades, the panel shows when he returns, and his
+  gold arrives then. Hiring is unavailable until he is back.
 
 ## Run
 
