@@ -77,6 +77,7 @@ impl Plugin for HarvestPlugin {
         app.add_plugins(TimerPlugin::<Harvesting>::default())
             .add_message::<Harvested>()
             .add_observer(drop_unripe_targets)
+            .add_observer(drop_harvest_progress_without_target)
             .add_systems(
                 FixedUpdate,
                 (
@@ -147,6 +148,16 @@ fn drop_unripe_targets(
         .filter(|source| harvesters.contains(*source))
     {
         commands.entity(harvester).try_remove::<Target>();
+    }
+}
+
+fn drop_harvest_progress_without_target(
+    removed: On<Remove<Target>>,
+    harvesters: Query<(), With<Harvester>>,
+    mut commands: Commands,
+) {
+    if harvesters.contains(removed.entity) {
+        commands.entity(removed.entity).try_remove::<Harvesting>();
     }
 }
 
@@ -371,6 +382,32 @@ mod tests {
         let harvesting = app.world().get::<Harvesting>(harvester).unwrap();
         assert!(harvesting.elapsed() > Duration::ZERO);
         assert_eq!(collected(&app), 0);
+    }
+
+    #[test]
+    fn changing_targets_restarts_harvest_progress() {
+        let mut app = app();
+        let first = spawn_harvestable(&mut app, Duration::ZERO, 0.0);
+        let second = spawn_harvestable(&mut app, Duration::ZERO, 0.5);
+        let harvester = harvester(&mut app, Duration::from_secs(1), 0.25);
+        app.world_mut()
+            .entity_mut(harvester)
+            .insert((Target(first), AutoHarvest));
+
+        app.advance_by(Duration::from_millis(500));
+        assert!(app.world().get::<Harvesting>(harvester).is_some());
+
+        app.world_mut().despawn(first);
+        app.update();
+
+        assert_eq!(target_of(&app, harvester), Some(second));
+        assert!(app.world().get::<Harvesting>(harvester).unwrap().elapsed() <= STEP);
+
+        app.advance_by(Duration::from_millis(600));
+        assert_eq!(collected(&app), 0);
+
+        app.advance_by(Duration::from_millis(500));
+        assert_eq!(collected(&app), 1);
     }
 
     #[test]

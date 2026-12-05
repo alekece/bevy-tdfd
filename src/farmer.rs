@@ -5,11 +5,14 @@
 //! harvest picks its [`Target`] crop, mana regenerates its [`Mana`], and it holds the [`Inventory`]
 //! and [`Gold`] that trade and recruiting use.
 //!
-//! - Right click ([`OrderAt`]): walk, plant on free soil, or harvest a ripe crop. An accepted
-//!   order cancels the pending one ([`CancelOrders`]); a [`Busy`] farmer refuses new orders. Each
-//!   action owns `Busy`: planting from arrival to the end of the work, harvesting while
-//!   [`Harvesting`], spells while casting.
+//! - Right click ([`OrderAt`]): walk, plant on free soil, or harvest a ripe crop. Shift + right
+//!   click ([`RemoveAt`]): remove a crop, ripe or not. An accepted order cancels the pending one
+//!   ([`CancelOrders`]); a [`Busy`] farmer refuses new orders. Each action owns `Busy`: planting and
+//!   removing from arrival to the end of the work, harvesting while [`Harvesting`], spells while
+//!   casting.
 //! - Planting consumes one seed item and plants the seed's crop recipe, in [`Phase::React`].
+//! - Removing despawns the crop, in [`Phase::React`]: no harvest and no seed back. Its
+//!   [`PlantedArea`] goes with it, freeing the cells, and despawning drops every [`Target`] on it.
 //! - Every [`Harvested`] item, by anyone, goes to the farmer's inventory in [`Phase::Resolve`].
 //! - `E` ([`Eat`]) applies the effect of the first edible item.
 
@@ -45,7 +48,7 @@ const FARMER_COLOR: Color = Color::srgb(0.85, 0.55, 0.3);
 pub struct FarmerConfig {
     /// Walking speed, in world units per second.
     pub speed: f32,
-    /// Time the farmer spends planting or harvesting.
+    /// Time the farmer spends planting, removing or harvesting.
     #[serde(with = "humantime_serde")]
     pub action_time: Duration,
     pub mana: ManaConfig,
@@ -95,11 +98,16 @@ pub struct Farmer;
 #[component(storage = "SparseSet")]
 struct Planting(PlantedArea);
 
-/// Time planting takes, advancing once the farmer arrived at the plot.
-#[derive(Component, Debug, Clone, Deref, DerefMut)]
-pub struct PlantWork(Timer);
+/// The farmer is on its way to this crop or removing it after arrival.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[component(storage = "SparseSet")]
+struct Removing(Entity);
 
-impl PlantWork {
+/// Time planting or removing takes, advancing once the farmer arrived at the plot.
+#[derive(Component, Debug, Clone, Deref, DerefMut)]
+pub struct FieldWork(Timer);
+
+impl FieldWork {
     fn new(duration: Duration) -> Self {
         Self(Timer::new(duration, TimerMode::Once))
     }
@@ -113,6 +121,12 @@ pub struct Busy;
 /// The player orders the farmer at `position`: walk, plant or harvest.
 #[derive(Event, Debug, Clone, Copy)]
 pub struct OrderAt {
+    pub position: Vec2,
+}
+
+/// The player orders the farmer to remove the crop at `position`.
+#[derive(Event, Debug, Clone, Copy)]
+pub struct RemoveAt {
     pub position: Vec2,
 }
 
@@ -144,13 +158,13 @@ impl FromWorld for FarmerAssets {
 
 /// Cancels a pending order of the farmer.
 pub trait CancelOrders {
-    /// Removes every pending order: a destination, a target and an unstarted planting.
+    /// Removes every pending order: a destination, a target and an unstarted planting or removal.
     fn cancel_orders(&mut self) -> &mut Self;
 }
 
 impl CancelOrders for EntityCommands<'_> {
     fn cancel_orders(&mut self) -> &mut Self {
-        self.remove::<(MoveTo, Target, Planting, PlantWork)>()
+        self.remove::<(MoveTo, Target, Planting, Removing, FieldWork)>()
     }
 }
 
@@ -160,12 +174,13 @@ pub struct FarmerPlugin;
 impl Plugin for FarmerPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(
-            TimerPlugin::<PlantWork>::default()
-                .active_when::<(With<Planting>, Without<MoveTo>)>()
+            TimerPlugin::<FieldWork>::default()
+                .active_when::<(Or<(With<Planting>, With<Removing>)>, Without<MoveTo>)>()
                 .when_idle(WhenIdle::Pause),
         )
         .init_resource::<FarmerAssets>()
         .add_observer(order_at)
+        .add_observer(remove_at)
         .add_observer(eat)
         .add_observer(busy_while_harvesting)
         .add_observer(free_after_harvesting)
@@ -177,8 +192,8 @@ impl Plugin for FarmerPlugin {
         .add_systems(
             FixedUpdate,
             (
-                start_planting.in_set(Phase::Sense),
-                plant.in_set(Phase::React),
+                start_field_work.in_set(Phase::Sense),
+                (plant, remove_crop).in_set(Phase::React),
                 collect_harvests.in_set(Phase::Resolve),
             ),
         );
@@ -227,22 +242,29 @@ fn spawn_farmer(
         farmer.insert((
             MoveTo(site.0.center()),
             Planting(site),
-            PlantWork::new(config.action_time),
+            FieldWork::new(config.action_time),
         ));
     }
 }
 
-/// Right click: order the farmer at the cursor.
+/// Right click: order the farmer at the cursor; with Shift, remove the crop there.
 fn order_farmer(
     mut commands: Commands,
     mouse: Res<ButtonInput<MouseButton>>,
+    keys: Res<ButtonInput<KeyCode>>,
     cursor: Res<CursorGround>,
 ) {
     if !mouse.just_pressed(MouseButton::Right) {
         return;
     }
 
-    if let Some(position) = cursor.0 {
+    let Some(position) = cursor.0 else {
+        return;
+    };
+
+    if keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) {
+        commands.trigger(RemoveAt { position });
+    } else {
         commands.trigger(OrderAt { position });
     }
 }
@@ -305,11 +327,44 @@ fn order_at(
         farmer.insert((
             MoveTo(site.area.0.center()),
             Planting(site.area),
-            PlantWork::new(config.action_time),
+            FieldWork::new(config.action_time),
         ));
     } else {
         farmer.insert(MoveTo(order.position));
     }
+}
+
+/// Sends the farmer to remove the clicked crop; anywhere else the order is ignored.
+fn remove_at(
+    order: On<RemoveAt>,
+    mut commands: Commands,
+    config: Res<FarmerConfig>,
+    farmer: Single<(Entity, Has<Busy>), With<Farmer>>,
+    sites: PlantingSites,
+    crops: Query<&PlantedArea, With<Crop>>,
+) {
+    let (farmer, busy) = *farmer;
+
+    if busy {
+        info!("The farmer is busy");
+
+        return;
+    }
+
+    let Some((crop, area)) = sites
+        .occupant(order.position)
+        .and_then(|crop| Some((crop, crops.get(crop).ok()?)))
+    else {
+        info!("There is no crop to remove there");
+
+        return;
+    };
+
+    commands.entity(farmer).cancel_orders().insert((
+        MoveTo(area.0.center()),
+        Removing(crop),
+        FieldWork::new(config.action_time),
+    ));
 }
 
 /// Eats the first edible item of the farmer's inventory and applies its effect.
@@ -356,10 +411,17 @@ fn free_after_harvesting(
     }
 }
 
-/// The farmer arrived at its plot: planting starts and the farmer is busy until it ends.
-fn start_planting(
+/// The farmer arrived at its plot: planting or removing starts and the farmer is busy until it ends.
+fn start_field_work(
     mut commands: Commands,
-    arrived: Query<Entity, (With<Planting>, Without<MoveTo>, Without<Busy>)>,
+    arrived: Query<
+        Entity,
+        (
+            Or<(With<Planting>, With<Removing>)>,
+            Without<MoveTo>,
+            Without<Busy>,
+        ),
+    >,
 ) {
     for farmer in &arrived {
         commands.entity(farmer).insert(Busy);
@@ -369,7 +431,7 @@ fn start_planting(
 /// Plants only if the ordered area still matches the recipe, still fits, and a seed remains.
 fn plant(
     mut commands: Commands,
-    mut finished: MessageReader<TimerFinished<PlantWork>>,
+    mut finished: MessageReader<TimerFinished<FieldWork>>,
     seed: Res<SeedConfig>,
     recipes: Res<Recipes>,
     visuals: Res<RecipeVisuals>,
@@ -383,7 +445,7 @@ fn plant(
 
         commands
             .entity(work.entity)
-            .remove::<(Planting, PlantWork, Busy)>();
+            .remove::<(Planting, FieldWork, Busy)>();
 
         let site = recipes
             .crops
@@ -401,6 +463,29 @@ fn plant(
             .is_some()
         {
             inventory.take(&seed.item);
+        }
+    }
+}
+
+/// Removes the crop the farmer worked on if it is still there, without harvest or seed refund.
+fn remove_crop(
+    mut commands: Commands,
+    mut finished: MessageReader<TimerFinished<FieldWork>>,
+    farmers: Query<&Removing>,
+    crops: Query<(), With<Crop>>,
+) {
+    for work in finished.read() {
+        let Ok(removing) = farmers.get(work.entity) else {
+            continue;
+        };
+
+        commands
+            .entity(work.entity)
+            .remove::<(Removing, FieldWork, Busy)>();
+
+        // Something else, such as an enemy, may have destroyed the crop on the way.
+        if crops.contains(removing.0) {
+            commands.entity(removing.0).try_despawn();
         }
     }
 }
@@ -556,6 +641,9 @@ pub mod testing {
 
         /// Orders the farmer at `position`, as a right click there would.
         fn order_at(&mut self, position: Vec2) -> &mut Self;
+
+        /// Orders the farmer to remove the crop at `position`, as a Shift + right click would.
+        fn remove_at(&mut self, position: Vec2) -> &mut Self;
     }
 
     impl FarmApp for App {
@@ -588,6 +676,13 @@ pub mod testing {
         fn order_at(&mut self, position: Vec2) -> &mut Self {
             // Triggering from outside a system leaves the observers' commands queued.
             self.world_mut().trigger(OrderAt { position });
+            self.world_mut().flush();
+
+            self
+        }
+
+        fn remove_at(&mut self, position: Vec2) -> &mut Self {
+            self.world_mut().trigger(RemoveAt { position });
             self.world_mut().flush();
 
             self
@@ -944,6 +1039,30 @@ mod tests {
             .count();
         assert_eq!(effects, 0);
         assert_eq!(app.held("inedible"), 1);
+    }
+
+    #[test]
+    fn removing_a_ripe_crop_frees_its_cells_without_harvest_or_refund() {
+        let mut app = Farm::new(2).start();
+
+        app.advance_by(12 * SECOND);
+        let crop = app.crops()[0];
+        assert!(app.world().get::<Ripe>(crop).is_some());
+
+        app.remove_at(PLOT_A).advance_by(SECOND / 2);
+        let farmer = app.farmer();
+        assert!(app.world().get::<Busy>(farmer).is_some());
+        assert_eq!(app.crops(), [crop]);
+
+        app.advance_by(SECOND);
+        assert!(app.crops().is_empty());
+        assert!(app.world().get::<Busy>(farmer).is_none());
+        assert_eq!(app.held("a"), 0);
+        assert_eq!(app.held(SEED), 1);
+
+        app.order_at(PLOT_A).advance_by(2 * SECOND);
+        assert_eq!(app.crops().len(), 1);
+        assert_eq!(app.held(SEED), 0);
     }
 
     #[test]
