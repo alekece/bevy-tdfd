@@ -2,8 +2,8 @@
 name: solve
 description: >-
   Solve a GitHub issue, or a task it first turns into one: triage it, make the smallest change with a test that
-  proves it, verify, simplify and, when it matters, review it for security, then hand it to ship. Use for "solve #n", "solve <task>",
-  "work on #n", "fix #n" or "implement #n".
+  proves it, verify, simplify and, when it matters, review it for security, then hand it to ship. Use for
+  "solve #n", "solve <task>", "work on #n", "fix #n" or "implement #n".
 ---
 
 # Solve an issue
