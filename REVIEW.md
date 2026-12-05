@@ -14,7 +14,9 @@ Style and naming are Nit at most.
 
 ## Always check
 
-- A bug fix addresses the root cause and has a regression test when the bug is reproducible.
+- A behavior change comes with a test that fails without it, and a bug fix addresses the root cause with a
+  regression test. Docs, configuration and purely visual changes are exempt; a visual change needs a screenshot or
+  clip instead.
 - The [engineering principles](AGENTS.md#rust-and-bevy-principles): rules on the owning type, explicit timing and
   ordering, entity lifetimes.
 - A player-visible change keeps the README's controls accurate and comes with a screenshot or clip.

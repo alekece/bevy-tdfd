@@ -67,12 +67,11 @@ The ward lies beneath crops and marks defended ground, not the reach of a melee 
 Agents follow [`AGENTS.md`](AGENTS.md) and the skills in [`.agents/skills/`](.agents/skills/), which Copilot and
 Codex read. Each stage is started by hand; nothing runs on a schedule.
 
-`deliver` runs the full path on one issue: `triage` → `implement` → `verify` → `simplify` → security review →
-`ship`, which loops `code-review` and `steward` and ends with `approvals`. In Copilot CLI run
-`/autopilot Deliver issue #77 with the deliver skill`; in Codex `$deliver 77`.
+`solve` takes one issue to a proven change and hands it to `ship`: `triage` → change with a test that proves it →
+`verify` → `simplify` → security review → `ship`, which loops `code-review` and `steward` and ends with
+`approvals`. In Copilot CLI run `/autopilot Solve issue #77 with the solve skill`; in Codex `$solve 77`.
 
 - **`triage`** checks an issue is ready, or asks the one decision that blocks it.
-- **`implement`** makes the smallest change that solves it, with a failing regression test first for a bug.
 - **`verify`** proves the issue's scenario: a headless test for game rules, the running game for what players see.
 - **`simplify`** removes what the diff doesn't need.
 - **`ship`** opens the PR and loops: `code-review` reviews it in a fresh session against [`REVIEW.md`](REVIEW.md),
@@ -100,7 +99,8 @@ skill reviews code already on `main`.
 - [`AGENTS.md`](AGENTS.md): project conventions and commands.
 - [`REVIEW.md`](REVIEW.md): what reviewers flag.
 - [`.claude/approvals.yml`](.claude/approvals.yml): which changes need a person's approval.
-- [Agent skills](.agents/skills/): how agents deliver issues, verify in game, review, look after PRs and audit.
+- [Agent skills](.agents/skills/): how agents triage and solve issues, verify in game, ship, review, look after
+  PRs and audit.
 - [Game design document](docs/GDD.md): current game direction.
 - [Farm art references](art/references/): level visual target, scale lineup and character turnarounds.
 - [Feature designs](docs/superpowers/specs/): what each change set out to do. `docs/adr/`: architecture decisions.
