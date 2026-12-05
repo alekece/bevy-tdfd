@@ -5,8 +5,8 @@ body:
   - type: textarea
     id: problem
     attributes:
-      label: What went wrong?
-      description: Describe what happened and include the platform or version if it matters.
+      label: Observed behavior
+      description: What went wrong? Include the platform or version if it matters.
     validations:
       required: true
   - type: textarea
