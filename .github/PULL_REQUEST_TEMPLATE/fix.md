@@ -8,13 +8,13 @@ Fixes #
 
 ## Testing
 
-<!-- The test that failed before the fix and passes now, the other commands you ran and their results, and
-what they leave unverified. For a visible bug, a captioned screenshot or clip of the fixed behavior. -->
+<!-- Actual commands or steps and observed results. Include before/after regression results if measured.
+Say what is unverified. For a visible bug, include a captioned screenshot or clip of the fixed behavior. -->
 
 ## Risk
 
-<!-- Level from REVIEW.md and why. Reviewer verdict, blockers fixed, remaining findings.
-Observe mode: would this change still need the maintainer if low-risk changes merged without approval? Why? -->
+<!-- What could break, and what a reviewer should look at closely. The approvals report on the PR gives the
+sign-off it needs. -->
 
 ## How to revert
 

@@ -1,32 +1,32 @@
-# Creating a pull request
+# Top Dungeon Farmer Defense
 
-Start with the outcome in the GitHub issue. Deliver one change that leaves the game runnable. The creator's job ends
-when the PR is open. The [steward](.github/skills/steward/SKILL.md) handles CI and later feedback; approving and
-merging stay with the maintainer.
+A cozy, low-poly 3D tower defense with farming, written in Rust with [Bevy](https://bevy.org) as a single crate.
+Game direction lives in the [game design](docs/GDD.md), visual identity in the
+[art references](art/references/README.md), and asset licenses in the [credits](assets/CREDITS.md).
 
-## From issue to change
+Make the smallest change that fully solves the problem without sacrificing readability or useful tests. Follow
+existing abstractions; don't introduce speculative ones. A clear issue needs no separate brainstorming, design or
+plan approval: ask only when a missing decision would change the outcome.
 
-- Read the relevant code, callers and tests first. Use an isolated worktree under `.worktrees/` on a branch named
-  `<type>/<issue>-slug`. Leave unrelated work alone.
-- Decide how to implement the outcome. Ask the maintainer only when the answer would materially change that outcome.
-  Routine work needs no separate design, plan or approval document. If an issue has an approved design, use it;
-  after merge, its design and plan record history, not requirements for later changes.
-- Keep secrets out of logs, commits and asset metadata. For project context, use the [game design](docs/GDD.md),
-  [art references](art/references/README.md) and [asset credits](assets/CREDITS.md). Ask before changing game direction.
-  Credit third-party or generated assets and check redistribution rights. Keep the [README](README.md) current when
-  setup or player behavior changes.
+## Commands
+
+- Run: `cargo run --features dev`, or `docker compose up --build` for the browser preview at `localhost:8080`.
+- Format: `cargo +nightly fmt --all` (nightly is required for import grouping).
+- Lint: `cargo clippy --all-targets --locked -- -D warnings`
+- Test: `cargo test --locked <filter>`, where the filter is the affected module or test; drop it for shared code.
+
+CI's `Required checks` runs all three on changes outside Markdown and `docs/`, and a whitespace check on docs.
 
 ## Rust and Bevy principles
 
 - Put rules on the types that own the data. Use systems to coordinate entities and resources. Model invariants in
   types, validate external data at its boundary, and keep pure rules testable without running the engine.
-- Compose behavior from the data it needs, not the identity of its caller. Improve shared behavior when a real need
-  emerges; keep caller-specific exceptions out of it. Give plugins clear ownership and communicate through their
-  public components, messages or other explicit interfaces.
-- Make timing and ordering explicit where they affect the outcome. Gameplay should not depend on rendering frame rate.
-  Control time and randomness in tests; use headless integration tests when the interaction between systems matters.
-- Respect entity lifetimes and keep shared data layouts consistent across boundaries. Avoid recreating shared assets
-  on hot paths. Document the contract callers rely on. Prefer a small change over a speculative abstraction.
+- Compose behavior from the data it needs, not the identity of its caller. Give plugins clear ownership and
+  communicate through their public components, messages or other explicit interfaces.
+- Make timing and ordering explicit where they affect the outcome. Gameplay must not depend on frame rate. Control
+  time and randomness in tests; use headless integration tests when the interaction between systems matters.
+- Respect entity lifetimes and keep shared data layouts consistent. Avoid recreating shared assets on hot paths.
+  Document the contract callers rely on.
 
 ### Rust conventions in this repository
 
@@ -35,21 +35,21 @@ merging stay with the maintainer.
   `let` groups and before return expressions, except when the expression stands alone.
 - Within a file: constants, types, traits, implementations, plugin, then systems. Keep each type's impls under it.
 
-## Before opening the PR
+## Game, UI and assets
 
-1. Verify the outcome, not just compilation. For code changes, run the [Rust checks](README.md#checks).
-   For gameplay or visible changes, also exercise them in the game with the
-   [verify skill](.github/skills/verify/SKILL.md). For docs-only changes, check the affected instructions and links.
-   Never weaken a test to get a pass.
-2. Before marking a player-visible change ready, put evidence **in the PR description** with a caption explaining it.
-   Use a screenshot for static appearance and a short clip for motion or interaction.
-3. Simplify the diff: remove what the outcome does not need.
-4. Run one security review on the diff and fix what it finds.
-5. Give a fresh reviewer the issue, diff, evidence and [review guide](REVIEW.md). Fix blockers, rerun affected checks
-   and get the fixes re-reviewed, passing the earlier findings along. If an essential check, required screenshot or
-   clip, or independent review is missing, open a **draft** and say what would make it ready. If a blocker remains
-   after three rounds, stop, open a draft and ask the maintainer about that blocker.
-6. Open the PR against `main`, filling in the [template](.github/PULL_REQUEST_TEMPLATE/) for its kind: `feature`,
-   `fix`, `docs` or `chore`. If not independently reviewed, say so and rate it at least medium risk. Then stop.
+- Ask before changing game direction.
+- The game is mouse-driven with keyboard shortcuts. Keep the HUD and ground cues readable and check visible
+  changes against the GDD's [look and sound](docs/GDD.md#look-and-sound). Keep each character's silhouette and colors.
+- Credit third-party or generated assets and check redistribution rights. Keep secrets out of logs, commits and
+  asset metadata.
 
-After local work finishes and no build or test is running, run `cargo clean` in this task's worktree only.
+## Pull requests
+
+- Work in a worktree under `.worktrees/` on `<type>/<issue>-<slug>`, where the type is one of the
+  [PR templates](.github/PULL_REQUEST_TEMPLATE/): `feature`, `fix`, `docs` or `chore`.
+- The maintainer squash-merges. Merging `main` dismisses an approval, so merge it only to resolve a conflict.
+- The Rust CI jobs take several minutes; wait for `Required checks` instead of pushing again.
+- On a Dependabot PR, comment `@dependabot rebase` for a conflict and leave anything else to the maintainer.
+- Once no build or test is running, run `cargo clean` in your own worktree only.
+- Propose a new rule here or in [REVIEW.md](REVIEW.md) only when the same feedback repeats on two PRs and can be
+  spotted from a diff; the maintainer approves it. Remove rules that no longer catch anything.
