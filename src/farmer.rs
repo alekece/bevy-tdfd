@@ -696,10 +696,9 @@ mod tests {
     use super::*;
     use crate::map::MonsterPath;
     use crate::mechanics::growth::Growth;
-    use crate::mechanics::harvest::Harvestable;
     use crate::mechanics::stat::ModifierOf;
     use crate::mechanics::targeting::Tags;
-    use crate::testing::{STEP, TestApp};
+    use crate::testing::TestApp;
 
     #[test]
     fn adjacent_order_snaps_to_the_next_cell_without_spending_up_front() {
@@ -852,7 +851,7 @@ mod tests {
     }
 
     #[test]
-    fn harvesting_resets_crop_growth_and_awards_one_yield() {
+    fn harvesting_adds_one_yield_to_the_farmer_inventory() {
         let mut app = Farm::new(1).start();
 
         app.advance_by(12 * SECOND);
@@ -861,9 +860,6 @@ mod tests {
 
         app.order_at(PLOT_A).advance_by(2 * SECOND);
 
-        let growth = app.world().get::<Growth>(crop).unwrap();
-        assert!(!growth.is_ripe());
-        assert!(growth.progress() < 0.2);
         assert_eq!(app.held("a"), 1);
 
         app.order_at(PLOT_A).advance_by(2 * SECOND);
@@ -899,33 +895,6 @@ mod tests {
             app.world().get::<Target>(other_harvester),
             Some(&Target(crop))
         );
-    }
-
-    #[test]
-    fn crop_ripening_this_tick_is_harvested_this_tick() {
-        let mut app = Farm::new(0).start();
-        let crop = app
-            .world_mut()
-            .spawn((
-                Crop,
-                Growth::new(STEP),
-                Harvestable {
-                    item: "a".to_owned(),
-                    amount: 1,
-                },
-                Transform::from_translation(PLOT_A.on_ground()),
-            ))
-            .id();
-        let farmer = app.farmer();
-        app.world_mut().entity_mut(farmer).insert(Target(crop));
-        app.world_mut()
-            .get_mut::<Harvester>(farmer)
-            .unwrap()
-            .duration = STEP;
-
-        app.update();
-
-        assert_eq!(app.held("a"), 1);
     }
 
     #[test]

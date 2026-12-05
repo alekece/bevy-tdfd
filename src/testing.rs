@@ -25,6 +25,9 @@ pub trait TestApp {
     /// Switches to `state` and runs the transition.
     fn enter(&mut self, state: GameState) -> &mut Self;
 
+    /// Presses a single key for one update, then resets the test keyboard.
+    fn tap_key(&mut self, key: KeyCode) -> &mut Self;
+
     /// Runs updates until `duration` of simulated time has passed.
     fn advance_by(&mut self, duration: Duration) -> &mut Self;
 }
@@ -67,6 +70,18 @@ impl TestApp for App {
             .resource_mut::<NextState<GameState>>()
             .set(state);
         self.update();
+
+        self
+    }
+
+    fn tap_key(&mut self, key: KeyCode) -> &mut Self {
+        self.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(key);
+        self.update();
+        self.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .reset_all();
 
         self
     }

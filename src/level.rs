@@ -304,13 +304,21 @@ fn apply_reloaded_level(
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use bevy::math::DVec2;
+
     use super::*;
+    use crate::beds::Bed;
     use crate::content::ContentPlugin;
     use crate::content::agent::Roaming;
-    use crate::game::Difficulty;
-    use crate::map::MapPlugin;
+    use crate::content::testing::{crop, defender, enemy};
+    use crate::farmer::testing::{Farm, GROWTH_BOOST, SEED};
+    use crate::game::{Difficulty, StartingResources};
+    use crate::map::{MapPlugin, testing::layout};
+    use crate::stage::FIELD_HALF_SIZE;
     use crate::testing::TestApp;
-    use crate::waves::WavesPlugin;
+    use crate::waves::{Wave, WavesPlugin};
 
     const PROTOTYPE_LEVEL: &str = include_str!("../assets/data/levels/prototype.level.ron");
 
@@ -318,15 +326,71 @@ mod tests {
         ron::from_str(source)
     }
 
-    fn error(source: &str) -> String {
-        parse(source).unwrap_err().to_string()
+    fn valid_level() -> LevelDefinition {
+        let farm = Farm::new(1);
+        let mut map = layout();
+        map.beds.push(Bed {
+            origin: DVec2::new(0.0, 3.0),
+            columns: 2,
+            rows: 2,
+        });
+
+        LevelDefinition {
+            difficulties: DifficultySettings::uniform(StartingResources {
+                seeds: farm.seeds,
+                gold: 1,
+            }),
+            timeline: Timeline {
+                length: Duration::from_secs(30),
+                sell_window: Duration::from_secs(5),
+            },
+            map,
+            farmer: farm.farmer,
+            seed: SeedConfig {
+                item: SEED.to_owned(),
+                crop: "crop".to_owned(),
+            },
+            rabbits: farm.rabbits,
+            spells: farm.spells,
+            peddler: PeddlerConfig {
+                trip_duration: Duration::from_secs(1),
+            },
+            trade: Trade {
+                sells: [("guard".to_owned(), 1)].into(),
+                ..default()
+            },
+            waves: WaveScript::from(vec![Wave {
+                at: Duration::from_secs(1),
+                enemy: "ant".to_owned(),
+                count: 1,
+            }]),
+            recipes: Recipes {
+                enemies: [("ant".to_owned(), enemy(&["crystal"], 1.0, 2.0))].into(),
+                defenders: [("guard".to_owned(), defender(2.0))].into(),
+                crops: [("crop".to_owned(), crop(Duration::from_secs(1)))].into(),
+            },
+        }
     }
 
     #[test]
-    fn zero_trip_duration_names_the_field() {
-        let invalid = PROTOTYPE_LEVEL.replace(r#"trip_duration: "10s""#, r#"trip_duration: "0s""#);
+    fn zero_trip_duration_is_a_field_specific_parse_error() {
+        let (before, duration) = PROTOTYPE_LEVEL
+            .split_once("trip_duration:")
+            .expect("the prototype has a peddler trip duration");
+        let (duration, after) = duration
+            .trim_start()
+            .strip_prefix('"')
+            .and_then(|quoted| quoted.split_once('"'))
+            .expect("the trip duration is a RON string");
 
-        assert!(error(&invalid).contains("peddler.trip_duration"));
+        assert_ne!(duration, "0s", "the fixture must change the duration");
+        let invalid = format!(r#"{before}trip_duration: "0s"{after}"#);
+        let error = parse(&invalid).unwrap_err();
+
+        assert_eq!(
+            error.code,
+            ron::Error::Message("peddler.trip_duration must be greater than zero".to_owned())
+        );
     }
 
     #[test]
@@ -395,126 +459,231 @@ mod tests {
     }
 
     #[test]
-    fn invalid_bed_or_seed_footprint_names_its_field() {
-        for (original, invalid, field) in [
-            ("rows: 4", "rows: 0", "map.beds[0].rows"),
-            ("(-2.0, -4.0)", "(-5.0, -4.0)", "map.beds[1] overlaps"),
-            ("(-2.0, -4.0)", "(9.0, -4.0)", "map.beds[1] must lie within"),
-            (
-                "footprint: (1, 1)",
-                "footprint: (1, 0)",
-                "crops.tomato.footprint",
-            ),
-            ("footprint: (1, 1)", "footprint: (3, 1)", "map.beds[0]"),
-        ] {
-            assert!(error(&PROTOTYPE_LEVEL.replacen(original, invalid, 1)).contains(field));
-        }
+    fn bed_validation_identifies_the_invalid_bed() {
+        let mut level = valid_level();
+        level.map.beds.push(Bed {
+            origin: DVec2::new(3.0, 3.0),
+            columns: 2,
+            rows: 0,
+        });
+        assert_eq!(
+            level.validate(),
+            Err(LevelError::NotPositive {
+                field: "map.beds[1].rows".to_owned(),
+            })
+        );
+
+        level.map.beds[1] = level.map.beds[0].clone();
+        assert_eq!(
+            level.validate(),
+            Err(LevelError::OverlappingBeds {
+                field: "map.beds[1]".to_owned(),
+            })
+        );
+
+        level.map.beds[1].origin.x = f64::from(FIELD_HALF_SIZE);
+        assert_eq!(
+            level.validate(),
+            Err(LevelError::OutsideField {
+                field: "map.beds[1]".to_owned(),
+            })
+        );
     }
 
     #[test]
-    fn zero_health_names_the_field() {
-        let invalid = PROTOTYPE_LEVEL.replacen("health: 3.0", "health: 0.0", 1);
+    fn seed_footprint_must_be_positive_and_fit_the_opening_site() {
+        let mut level = valid_level();
 
-        assert!(error(&invalid).contains("enemies.green_ant.health must be greater than zero"));
+        level.validate().unwrap();
+        level.recipes.crops.get_mut("crop").unwrap().footprint = UVec2::new(1, 0);
+        assert_eq!(
+            level.validate(),
+            Err(LevelError::NotPositive {
+                field: "crops.crop.footprint".to_owned(),
+            })
+        );
+
+        let columns = u32::from(level.map.beds[0].columns);
+        level.recipes.crops.get_mut("crop").unwrap().footprint = UVec2::new(columns + 1, 1);
+        assert_eq!(level.validate(), Err(LevelError::NoOpeningSite));
+    }
+
+    #[test]
+    fn zero_enemy_health_names_the_field() {
+        let mut level = valid_level();
+        level.recipes.enemies.get_mut("ant").unwrap().health = 0.0;
+
+        assert_eq!(
+            level.validate(),
+            Err(LevelError::NotPositive {
+                field: "enemies.ant.health".to_owned(),
+            })
+        );
     }
 
     #[test]
     fn unknown_wave_enemy_names_the_field() {
-        let invalid = PROTOTYPE_LEVEL.replacen(r#"enemy: "green_ant""#, r#"enemy: "black_ant""#, 1);
+        let mut level = valid_level();
+        level.recipes.enemies.clear();
 
-        assert!(error(&invalid).contains(r#"waves[0].enemy names "black_ant""#));
+        assert_eq!(
+            level.validate(),
+            Err(LevelError::UnknownRecipe {
+                field: "waves[0].enemy".to_owned(),
+                id: "ant".to_owned(),
+                section: "enemies",
+            })
+        );
     }
 
     #[test]
     fn unknown_seed_crop_names_the_field() {
-        let invalid = PROTOTYPE_LEVEL.replace(r#"crop: "tomato""#, r#"crop: "carrot""#);
+        let mut level = valid_level();
+        level.seed.crop = "missing".to_owned();
 
-        assert!(error(&invalid).contains("seed.crop"));
+        assert_eq!(
+            level.validate(),
+            Err(LevelError::UnknownRecipe {
+                field: "seed.crop".to_owned(),
+                id: "missing".to_owned(),
+                section: "crops",
+            })
+        );
     }
 
     #[test]
     fn nothing_for_sale_is_rejected() {
-        let invalid = PROTOTYPE_LEVEL.replace(r#"sells: {"knight_bunny": 10}"#, "sells: {}");
+        let mut level = valid_level();
+        level.trade.sells.clear();
 
-        assert!(error(&invalid).contains("trade.sells must offer at least one defender"));
+        assert_eq!(level.validate(), Err(LevelError::NothingForSale));
     }
 
     #[test]
     fn bad_effect_multiplier_is_rejected() {
-        for value in ["-1.0", "0.0", "NaN", "inf", "1000.0"] {
-            let invalid = PROTOTYPE_LEVEL.replace(
-                "effect: (stat: GrowthRate, multiplier: 3.0",
-                &format!("effect: (stat: GrowthRate, multiplier: {value}"),
-            );
+        let mut level = valid_level();
+
+        for multiplier in [-1.0, 0.0, f32::NAN, f32::INFINITY, 1000.0] {
+            level
+                .spells
+                .0
+                .get_mut(GROWTH_BOOST)
+                .unwrap()
+                .effect
+                .multiplier = multiplier;
+            let error = level.validate().unwrap_err().to_string();
 
             assert!(
-                error(&invalid).contains("spells.growth_boost.effect.multiplier"),
-                "{value} should be rejected"
+                error.contains("spells.growth_boost.effect.multiplier"),
+                "{multiplier} should be rejected as a multiplier, got {error}"
             );
         }
     }
 
     #[test]
     fn spell_key_must_be_a_letter() {
-        let invalid = PROTOTYPE_LEVEL.replace("key: 'G'", "key: '1'");
+        let mut level = valid_level();
+        level.spells.0.get_mut(GROWTH_BOOST).unwrap().key = '1';
 
-        assert!(error(&invalid).contains("spells.growth_boost.key"));
+        assert_eq!(
+            level.validate(),
+            Err(LevelError::NotALetterKey {
+                field: "spells.growth_boost.key".to_owned(),
+                key: '1',
+            })
+        );
     }
 
     #[test]
     fn spell_keys_must_be_free() {
-        let reserved = PROTOTYPE_LEVEL.replace("key: 'G'", "key: 'e'");
-        let second = PROTOTYPE_LEVEL.replace(
-            "        \"growth_boost\": (",
-            "        \"another\": (key: 'G', mana_cost: 1.0, cast_time: \"1s\", radius: 1.0, \
-             targets: Anyone, effect: (stat: MoveSpeed, multiplier: 0.5, duration: \"1s\")),\n        \"growth_boost\": (",
+        let mut level = valid_level();
+        let spell = level.spells.0.get_mut(GROWTH_BOOST).unwrap();
+        spell.key = 'e';
+
+        assert_eq!(
+            level.validate(),
+            Err(LevelError::KeyTaken {
+                field: "spells.growth_boost.key".to_owned(),
+                key: 'e',
+                used_by: "the game".to_owned(),
+            })
         );
 
-        assert!(
-            error(&reserved)
-                .contains("spells.growth_boost.key is 'e', which is already used by the game")
-        );
-        assert!(
-            error(&second).contains(
-                "spells.growth_boost.key is 'G', which is already used by spells.another"
-            )
+        let spell = level.spells.0.get_mut(GROWTH_BOOST).unwrap();
+        spell.key = 'G';
+        let duplicate = spell.clone();
+        level.spells.0.insert("another".to_owned(), duplicate);
+        assert_eq!(
+            level.validate(),
+            Err(LevelError::KeyTaken {
+                field: "spells.growth_boost.key".to_owned(),
+                key: 'G',
+                used_by: "spells.another".to_owned(),
+            })
         );
     }
 
     #[test]
-    fn pursue_beyond_melee_range_is_rejected() {
-        let invalid = PROTOTYPE_LEVEL.replacen("pursue: Some(0.65)", "pursue: Some(1.0)", 1);
+    fn pursue_distance_must_be_within_melee_range_and_nonnegative() {
+        let mut level = valid_level();
+        let enemy = level.recipes.enemies.get_mut("ant").unwrap();
+        let range = enemy.melee.as_ref().unwrap().range;
+        enemy.pursue = Some(range + 1.0);
 
-        assert!(error(&invalid).contains("enemies.green_ant.pursue must be at most 0.65"));
+        assert_eq!(
+            level.validate(),
+            Err(LevelError::TooLarge {
+                field: "enemies.ant.pursue".to_owned(),
+                max: range,
+            })
+        );
+
+        level.recipes.enemies.get_mut("ant").unwrap().pursue = Some(-1.0);
+        assert_eq!(
+            level.validate(),
+            Err(LevelError::Negative {
+                field: "enemies.ant.pursue".to_owned(),
+            })
+        );
     }
 
     #[test]
     fn negative_mana_values_are_rejected_and_zero_is_allowed() {
-        for (authored, field) in [
-            ("regeneration: 0.25", "farmer.mana.regeneration"),
-            ("mana_cost: 4.0", "spells.growth_boost.mana_cost"),
-        ] {
-            let name = authored.split(':').next().unwrap();
-            let negative = PROTOTYPE_LEVEL.replacen(authored, &format!("{name}: -1.0"), 1);
-            let zero = PROTOTYPE_LEVEL.replacen(authored, &format!("{name}: 0.0"), 1);
+        let mut level = valid_level();
+        level.farmer.mana.regeneration = -1.0;
 
-            assert!(error(&negative).contains(&format!("{field} must not be negative")));
-            assert!(parse(&zero).is_ok(), "{field} may be zero");
-        }
-    }
+        assert_eq!(
+            level.validate(),
+            Err(LevelError::Negative {
+                field: "farmer.mana.regeneration".to_owned(),
+            })
+        );
 
-    #[test]
-    fn negative_pursue_distance_is_rejected() {
-        let invalid = PROTOTYPE_LEVEL.replacen("pursue: Some(0.65)", "pursue: Some(-1.0)", 1);
+        level.farmer.mana.regeneration = 0.0;
+        level.spells.0.get_mut(GROWTH_BOOST).unwrap().mana_cost = -1.0;
 
-        assert!(error(&invalid).contains("enemies.green_ant.pursue must not be negative"));
+        assert_eq!(
+            level.validate(),
+            Err(LevelError::Negative {
+                field: "spells.growth_boost.mana_cost".to_owned(),
+            })
+        );
+
+        level.spells.0.get_mut(GROWTH_BOOST).unwrap().mana_cost = 0.0;
+        level.validate().unwrap();
     }
 
     #[test]
     fn nonpositive_crystal_health_is_a_field_specific_error() {
-        let invalid = PROTOTYPE_LEVEL.replace("crystal_health: 100.0", "crystal_health: 0.0");
+        let mut level = valid_level();
+        level.map.crystal_health = 0.0;
 
-        assert!(error(&invalid).contains("map.crystal_health"));
+        assert_eq!(
+            level.validate(),
+            Err(LevelError::NotPositive {
+                field: "map.crystal_health".to_owned(),
+            })
+        );
     }
 
     fn level_app() -> (App, Handle<LevelDefinition>) {

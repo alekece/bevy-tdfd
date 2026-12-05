@@ -552,16 +552,6 @@ mod tests {
         (app, seller, trader)
     }
 
-    fn key(app: &mut App, key: KeyCode) {
-        app.world_mut()
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .press(key);
-        app.update();
-        app.world_mut()
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .reset_all();
-    }
-
     fn press(app: &mut App, entity: Entity, button: PointerButton) {
         let location = Location {
             target: NormalizedRenderTarget::None {
@@ -593,23 +583,23 @@ mod tests {
     }
 
     fn select_two(app: &mut App) {
-        key(app, KeyCode::KeyS);
-        key(app, KeyCode::ArrowRight);
-        key(app, KeyCode::ArrowRight);
+        app.tap_key(KeyCode::KeyS);
+        app.tap_key(KeyCode::ArrowRight);
+        app.tap_key(KeyCode::ArrowRight);
     }
 
     #[test]
     fn selected_goods_leave_at_departure_and_pay_once_on_return() {
         let (mut app, seller, trader) = setup();
         select_two(&mut app);
-        key(&mut app, KeyCode::Enter);
+        app.tap_key(KeyCode::Enter);
 
         let inventory = app.world().get::<Inventory>(seller).unwrap();
         assert_eq!((inventory.count("a"), inventory.count("seed")), (1, 1));
         assert_eq!(app.world().get::<Gold>(seller).unwrap().amount(), 1);
         assert!(app.world().get::<PeddlerTrip>(trader).is_some());
 
-        key(&mut app, KeyCode::KeyS);
+        app.tap_key(KeyCode::KeyS);
         assert!(app.world().get::<ShipmentSelection>(seller).is_none());
         app.advance_by(STEP * 2);
         assert_eq!(app.world().get::<Gold>(seller).unwrap().amount(), 1);
@@ -627,11 +617,11 @@ mod tests {
         let mut inventory = app.world_mut().get_mut::<Inventory>(seller).unwrap();
         inventory.take("a");
         inventory.take("a");
-        key(&mut app, KeyCode::Enter);
+        app.tap_key(KeyCode::Enter);
 
         assert!(app.world().get::<PeddlerTrip>(trader).is_none());
         assert!(app.world().get::<ShipmentSelection>(seller).is_some());
-        key(&mut app, KeyCode::Escape);
+        app.tap_key(KeyCode::Escape);
         assert!(app.world().get::<ShipmentSelection>(seller).is_none());
         assert_eq!(app.world().get::<Inventory>(seller).unwrap().count("a"), 1);
     }
@@ -649,14 +639,14 @@ mod tests {
             .buys
             .insert("b".into(), 2);
 
-        key(&mut app, KeyCode::KeyS);
-        key(&mut app, KeyCode::Enter);
+        app.tap_key(KeyCode::KeyS);
+        app.tap_key(KeyCode::Enter);
         assert!(app.world().get::<PeddlerTrip>(trader).is_none());
-        key(&mut app, KeyCode::ArrowDown);
-        key(&mut app, KeyCode::ArrowRight);
-        key(&mut app, KeyCode::ArrowUp);
-        key(&mut app, KeyCode::ArrowRight);
-        key(&mut app, KeyCode::Enter);
+        app.tap_key(KeyCode::ArrowDown);
+        app.tap_key(KeyCode::ArrowRight);
+        app.tap_key(KeyCode::ArrowUp);
+        app.tap_key(KeyCode::ArrowRight);
+        app.tap_key(KeyCode::Enter);
 
         let inv = app.world().get::<Inventory>(seller).unwrap();
         assert_eq!(
@@ -672,7 +662,7 @@ mod tests {
         select_two(&mut app);
         app.world_mut().resource_mut::<Timeline>().length =
             app.world().resource::<LevelClock>().elapsed() + STEP * 2;
-        key(&mut app, KeyCode::Enter);
+        app.tap_key(KeyCode::Enter);
 
         assert!(
             app.world()
@@ -682,7 +672,7 @@ mod tests {
         );
         assert!(app.world().get::<PeddlerTrip>(trader).is_none());
         assert_eq!(app.world().get::<Inventory>(seller).unwrap().count("a"), 3);
-        key(&mut app, KeyCode::Enter);
+        app.tap_key(KeyCode::Enter);
         assert!(app.world().get::<PeddlerTrip>(trader).is_some());
     }
 
@@ -699,9 +689,9 @@ mod tests {
             defender: "one".into(),
         });
         let before = app.world().resource::<LevelClock>().elapsed();
-        key(&mut app, KeyCode::KeyS);
+        app.tap_key(KeyCode::KeyS);
         app.update();
-        key(&mut app, KeyCode::Escape);
+        app.tap_key(KeyCode::Escape);
 
         assert_eq!(*app.world().resource::<Placement>(), Placement::Idle);
         assert_eq!(app.world().resource::<FieldTicks>().0, 0);
@@ -720,7 +710,7 @@ mod tests {
         // The authored deadline falls between ticks; the trip still arrives on the outcome tick.
         let due = app.world().resource::<LevelClock>().elapsed() + STEP * 5;
         app.world_mut().resource_mut::<Timeline>().length = due - Duration::from_millis(1);
-        key(&mut app, KeyCode::Enter);
+        app.tap_key(KeyCode::Enter);
         app.advance_by(STEP * 4);
 
         assert_eq!(
@@ -734,7 +724,7 @@ mod tests {
     fn pressing_ship_while_away_does_not_swallow_field_input() {
         let (mut app, _, _) = setup();
         select_two(&mut app);
-        key(&mut app, KeyCode::Enter);
+        app.tap_key(KeyCode::Enter);
         #[derive(Resource, Default)]
         struct FieldAction(bool);
         app.init_resource::<FieldAction>().add_systems(
@@ -747,7 +737,7 @@ mod tests {
         app.world_mut()
             .resource_mut::<ButtonInput<KeyCode>>()
             .press(KeyCode::KeyG);
-        key(&mut app, KeyCode::KeyS);
+        app.tap_key(KeyCode::KeyS);
         assert!(app.world().resource::<FieldAction>().0);
     }
 
@@ -755,7 +745,7 @@ mod tests {
     fn recruitment_is_blocked_while_peddler_is_away() {
         let (mut app, seller, trader) = setup();
         select_two(&mut app);
-        key(&mut app, KeyCode::Enter);
+        app.tap_key(KeyCode::Enter);
 
         app.add_plugins(RecruitingPlugin)
             .init_resource::<CursorGround>()
@@ -795,7 +785,7 @@ mod tests {
     fn unfinished_shipment_never_pays_on_replay() {
         let (mut app, seller, trader) = setup();
         select_two(&mut app);
-        key(&mut app, KeyCode::Enter);
+        app.tap_key(KeyCode::Enter);
         app.enter(GameState::Results)
             .enter(GameState::InLevel)
             .advance_by(STEP * 8);
@@ -821,16 +811,16 @@ mod tests {
         press(&mut app, trader, PointerButton::Primary);
         let clicked = app.world().get::<ShipmentSelection>(seller).unwrap();
         let clicked = (clicked.rows.clone(), clicked.focus.clone());
-        key(&mut app, KeyCode::Escape);
-        key(&mut app, KeyCode::KeyS);
+        app.tap_key(KeyCode::Escape);
+        app.tap_key(KeyCode::KeyS);
         let keyed = app.world().get::<ShipmentSelection>(seller).unwrap();
         assert_eq!(clicked, (keyed.rows.clone(), keyed.focus.clone()));
         assert_eq!(clicked.1.as_deref(), Some("a"));
 
-        key(&mut app, KeyCode::Escape);
+        app.tap_key(KeyCode::Escape);
         press(&mut app, trader, PointerButton::Primary);
-        key(&mut app, KeyCode::ArrowRight);
-        key(&mut app, KeyCode::Enter);
+        app.tap_key(KeyCode::ArrowRight);
+        app.tap_key(KeyCode::Enter);
         assert!(app.world().get::<PeddlerTrip>(trader).is_some());
     }
 
@@ -841,7 +831,7 @@ mod tests {
             .resource_mut::<PeddlerConfig>()
             .trip_duration = AWAY_NOTICE_DURATION * 2;
         select_two(&mut app);
-        key(&mut app, KeyCode::Enter);
+        app.tap_key(KeyCode::Enter);
         let away = panel(&mut app);
         assert!(away.starts_with("Peddler away  |  Returns in"));
         assert!(!away.contains("selling downstairs"));
