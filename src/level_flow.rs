@@ -7,17 +7,20 @@
 
 use std::time::Duration;
 
+use bevy::input::InputSystems;
 use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
 
 use crate::content::Enemy;
 use crate::game::{
-    Difficulty, GameSet, GameState, LevelClock, LevelOutcome, LevelStatus, SelectedDifficulty,
-    Timeline,
+    Difficulty, GameSet, GameState, LevelClock, LevelOutcome, LevelPaused, LevelStatus,
+    SelectedDifficulty, Timeline,
 };
 use crate::hud::CORNER_PANEL_MAX_WIDTH;
 use crate::map::Crystal;
 use crate::mechanics::health::Health;
+use crate::peddler::ShipmentSelection;
+use crate::recruiting::Placement;
 use crate::waves::WaveScript;
 
 const MENU_BACKGROUND: Color = Color::srgb(0.13, 0.18, 0.2);
@@ -122,6 +125,17 @@ struct TimelineText;
 #[derive(Component, Debug)]
 struct ResultsText;
 
+#[derive(Component, Debug)]
+struct PauseMenu;
+
+/// An action offered by the pause menu or the results screen.
+#[derive(Component, Debug, Clone, Copy)]
+enum MenuAction {
+    Resume,
+    Retry,
+    Quit,
+}
+
 /// Owns the menu, timeline display and level outcome transitions.
 pub struct LevelFlowPlugin;
 
@@ -131,6 +145,7 @@ impl Plugin for LevelFlowPlugin {
             .init_resource::<BestRatings>()
             .add_observer(start_level)
             .add_observer(select_difficulty_button)
+            .add_observer(menu_action_button)
             .add_systems(OnEnter(GameState::Menu), spawn_menu)
             .add_systems(
                 Update,
@@ -138,9 +153,17 @@ impl Plugin for LevelFlowPlugin {
             )
             .add_systems(OnEnter(GameState::InLevel), (reset_result, spawn_timeline))
             .add_systems(Update, update_timeline.in_set(GameSet::Presentation))
+            // `PreUpdate`, after keyboard sampling, so pausing takes effect before this same
+            // frame's fixed simulation step, not just the next frame's.
+            .add_systems(
+                PreUpdate,
+                toggle_pause
+                    .after(InputSystems)
+                    .run_if(in_state(GameState::InLevel)),
+            )
             .add_systems(FixedUpdate, check_level_end.in_set(GameSet::Outcome))
-            .add_systems(OnEnter(GameState::Results), spawn_results)
-            .add_systems(Update, return_to_menu.run_if(in_state(GameState::Results)));
+            .add_systems(OnEnter(GameState::Restarting), restart_level)
+            .add_systems(OnEnter(GameState::Results), spawn_results);
         app.add_systems(Update, update_results.run_if(in_state(GameState::Results)));
     }
 }
@@ -275,8 +298,126 @@ fn start_level(
     next_state.set(GameState::InLevel);
 }
 
+/// Forwards straight to a fresh [`GameState::InLevel`], so a retry gets the same `OnExit`/
+/// `OnEnter` resets as any other level start, with no UI of its own to show in between.
+fn restart_level(mut next_state: ResMut<NextState<GameState>>) {
+    next_state.set(GameState::InLevel);
+}
+
 fn reset_result(mut result: ResMut<LevelResults>) {
     result.0 = None;
+}
+
+/// Opens or closes the pause menu on `Escape`, pausing and resuming the level in step. Yields the
+/// key to an open cargo chooser, which already closes itself on `Escape`.
+fn toggle_pause(
+    keys: Res<ButtonInput<KeyCode>>,
+    menu: Query<Entity, With<PauseMenu>>,
+    chooser: Query<(), With<ShipmentSelection>>,
+    mut paused: ResMut<LevelPaused>,
+    mut placement: ResMut<Placement>,
+    mut commands: Commands,
+) {
+    if !keys.just_pressed(KeyCode::Escape) {
+        return;
+    }
+
+    if paused.0 {
+        // Closing always wins over the chooser guard below: the pause menu already covers and
+        // blocks it, so this can only happen here if one slipped open alongside it.
+        close_pause_menu(&menu, &mut paused, &mut commands);
+    } else if chooser.is_empty() {
+        // Cancels a defender placement in progress: the pause menu covers the field full-screen, so
+        // a click to resume would otherwise land on whatever spot it happens to cover.
+        *placement = Placement::Idle;
+        spawn_pause_menu(&mut commands);
+        paused.0 = true;
+    }
+}
+
+fn close_pause_menu(
+    menu: &Query<Entity, With<PauseMenu>>,
+    paused: &mut LevelPaused,
+    commands: &mut Commands,
+) {
+    for menu in menu {
+        commands.entity(menu).despawn();
+    }
+
+    paused.0 = false;
+}
+
+fn spawn_pause_menu(commands: &mut Commands) {
+    commands.spawn((
+        Name::new("Pause menu"),
+        PauseMenu,
+        Node {
+            position_type: PositionType::Absolute,
+            width: percent(100),
+            height: percent(100),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            row_gap: px(18),
+            ..default()
+        },
+        BackgroundColor(MENU_BACKGROUND),
+        DespawnOnExit(GameState::InLevel),
+        children![
+            (
+                Text::new("Paused"),
+                TextFont::from_font_size(32.0),
+                TextColor(Color::WHITE)
+            ),
+            menu_button(MenuAction::Resume, "Resume"),
+            menu_button(MenuAction::Retry, "Retry"),
+            menu_button(MenuAction::Quit, "Quit to menu"),
+        ],
+    ));
+}
+
+/// A button offering `action`, shared by the pause menu and the results screen.
+fn menu_button(action: MenuAction, label: &str) -> impl Bundle {
+    (
+        Button,
+        action,
+        Node {
+            width: px(220),
+            height: px(48),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            ..default()
+        },
+        BackgroundColor(BUTTON_COLOR),
+        children![(
+            Text::new(label.to_owned()),
+            TextFont::from_font_size(20.0),
+            TextColor(Color::WHITE)
+        )],
+    )
+}
+
+/// Handles the pause menu's and the results screen's buttons alike: both close their own panel
+/// through its `DespawnOnExit`/explicit despawn and either resume, retry or quit.
+fn menu_action_button(
+    event: On<Activate>,
+    buttons: Query<&MenuAction>,
+    menu: Query<Entity, With<PauseMenu>>,
+    mut paused: ResMut<LevelPaused>,
+    mut next_state: ResMut<NextState<GameState>>,
+    mut commands: Commands,
+) {
+    let Ok(action) = buttons.get(event.entity) else {
+        return;
+    };
+
+    close_pause_menu(&menu, &mut paused, &mut commands);
+
+    match action {
+        MenuAction::Resume => {}
+        MenuAction::Retry => next_state.set(GameState::Restarting),
+        MenuAction::Quit => next_state.set(GameState::Menu),
+    }
 }
 
 fn spawn_timeline(mut commands: Commands) {
@@ -434,11 +575,8 @@ fn spawn_results(mut commands: Commands, result: Res<LevelResults>) {
                 TextFont::from_font_size(22.0),
                 TextColor(Color::WHITE)
             ),
-            (
-                Text::new("Press R to return to the menu"),
-                TextFont::from_font_size(16.0),
-                TextColor(Color::WHITE)
-            ),
+            menu_button(MenuAction::Retry, "Retry"),
+            menu_button(MenuAction::Quit, "Return to menu"),
         ],
     ));
 }
@@ -468,12 +606,6 @@ fn update_results(
     }
 
     text.0 = lines.join("\n");
-}
-
-fn return_to_menu(keys: Res<ButtonInput<KeyCode>>, mut next_state: ResMut<NextState<GameState>>) {
-    if keys.just_pressed(KeyCode::KeyR) {
-        next_state.set(GameState::Menu);
-    }
 }
 
 #[cfg(test)]
@@ -516,6 +648,7 @@ mod tests {
         let mut app = App::level();
 
         app.add_plugins((HealthPlugin, LevelFlowPlugin))
+            .init_resource::<Placement>()
             .insert_resource(timeline())
             .insert_resource(waves());
         app.world_mut().spawn((
@@ -862,5 +995,147 @@ mod tests {
                 .crystal_health_percent(),
             0.0
         );
+    }
+
+    fn key(app: &mut App, key: KeyCode) {
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(key);
+        app.update();
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .reset_all();
+    }
+
+    fn pause_menu_count(app: &mut App) -> usize {
+        let world = app.world_mut();
+
+        world
+            .query_filtered::<Entity, With<PauseMenu>>()
+            .iter(world)
+            .count()
+    }
+
+    #[test]
+    fn escape_opens_the_pause_menu_and_freezes_the_level() {
+        let mut app = flow_app();
+
+        key(&mut app, KeyCode::Escape);
+
+        assert!(app.world().resource::<LevelPaused>().0);
+        assert_eq!(pause_menu_count(&mut app), 1);
+
+        let elapsed_when_paused = app.world().resource::<LevelClock>().elapsed();
+        app.advance_by(Duration::from_secs(1));
+        assert_eq!(
+            app.world().resource::<LevelClock>().elapsed(),
+            elapsed_when_paused
+        );
+
+        key(&mut app, KeyCode::Escape);
+
+        assert!(!app.world().resource::<LevelPaused>().0);
+        assert_eq!(pause_menu_count(&mut app), 0);
+    }
+
+    #[test]
+    fn escape_freezes_the_level_on_the_very_frame_it_is_pressed() {
+        let mut app = flow_app();
+        let elapsed_before_pausing = app.world().resource::<LevelClock>().elapsed();
+
+        key(&mut app, KeyCode::Escape);
+
+        assert_eq!(
+            app.world().resource::<LevelClock>().elapsed(),
+            elapsed_before_pausing
+        );
+    }
+
+    #[test]
+    fn escape_closes_an_open_cargo_chooser_instead_of_pausing() {
+        let mut app = flow_app();
+        let chooser = app.world_mut().spawn(ShipmentSelection::default()).id();
+
+        key(&mut app, KeyCode::Escape);
+
+        assert!(!app.world().resource::<LevelPaused>().0);
+        assert_eq!(pause_menu_count(&mut app), 0);
+        assert!(app.world().get_entity(chooser).is_ok());
+
+        app.world_mut()
+            .entity_mut(chooser)
+            .remove::<ShipmentSelection>();
+        key(&mut app, KeyCode::Escape);
+
+        assert!(app.world().resource::<LevelPaused>().0);
+        assert_eq!(pause_menu_count(&mut app), 1);
+    }
+
+    #[test]
+    fn opening_the_pause_menu_cancels_an_in_progress_placement() {
+        let mut app = flow_app();
+        app.insert_resource(Placement::Placing {
+            defender: "example".to_owned(),
+        });
+
+        key(&mut app, KeyCode::Escape);
+
+        assert_eq!(*app.world().resource::<Placement>(), Placement::Idle);
+    }
+
+    #[test]
+    fn retrying_from_the_pause_menu_restarts_the_level_cleanly() {
+        let mut app = flow_app();
+        app.advance_by(Duration::from_secs(2));
+        assert_ne!(
+            app.world().resource::<LevelClock>().elapsed(),
+            Duration::ZERO
+        );
+
+        key(&mut app, KeyCode::Escape);
+        let button = app.world_mut().spawn(MenuAction::Retry).id();
+        app.world_mut().trigger(Activate { entity: button });
+
+        // One update moves InLevel to the no-UI Restarting state, the next applies the reset.
+        app.update();
+        assert_eq!(state(&app), GameState::Restarting);
+        app.update();
+        assert_eq!(state(&app), GameState::InLevel);
+
+        // The clock resets to zero before ticking once in the same frame.
+        assert_eq!(app.world().resource::<LevelClock>().elapsed(), STEP);
+        assert!(!app.world().resource::<LevelPaused>().0);
+        assert_eq!(pause_menu_count(&mut app), 0);
+    }
+
+    #[test]
+    fn quitting_from_the_pause_menu_returns_to_the_menu() {
+        let mut app = flow_app();
+
+        key(&mut app, KeyCode::Escape);
+        let button = app.world_mut().spawn(MenuAction::Quit).id();
+        app.world_mut().trigger(Activate { entity: button });
+        app.update();
+
+        assert_eq!(state(&app), GameState::Menu);
+        assert!(!app.world().resource::<LevelPaused>().0);
+        assert_eq!(pause_menu_count(&mut app), 0);
+    }
+
+    #[test]
+    fn retrying_from_the_results_screen_restarts_the_level() {
+        let mut app = flow_app();
+        app.advance_by(Duration::from_secs(5));
+        assert_eq!(state(&app), GameState::Results);
+
+        let button = app.world_mut().spawn(MenuAction::Retry).id();
+        app.world_mut().trigger(Activate { entity: button });
+
+        app.update();
+        assert_eq!(state(&app), GameState::Restarting);
+        app.update();
+        assert_eq!(state(&app), GameState::InLevel);
+        // The clock resets to zero before ticking once in the same frame.
+        assert_eq!(app.world().resource::<LevelClock>().elapsed(), STEP);
     }
 }

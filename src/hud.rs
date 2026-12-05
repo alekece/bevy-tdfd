@@ -15,7 +15,7 @@ use crate::mechanics::mana::Mana;
 use crate::mechanics::trade::Gold;
 use crate::recruiting::Placement;
 
-const CONTROLS: &str = "Right click: walk, plant or harvest  |  G: Growth Boost  |  E: eat  |  S or click peddler: sell  |  K + left click: hire";
+const CONTROLS: &str = "Right click: walk, plant or harvest  |  G: Growth Boost  |  E: eat  |  S or click peddler: sell  |  K + left click: hire  |  Esc: pause";
 
 /// Widest share of the window a top-corner panel may take, so panels in opposite corners never meet.
 pub const CORNER_PANEL_MAX_WIDTH: Val = Val::Percent(48.0);

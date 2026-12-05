@@ -227,7 +227,8 @@ impl Plugin for LevelPlugin {
             .add_systems(Update, apply_reloaded_level)
             // Copying on exit makes the sections visible to every `OnEnter(InLevel)` system.
             .add_systems(OnExit(GameState::Menu), apply_level)
-            .add_systems(OnExit(GameState::Results), apply_level);
+            .add_systems(OnExit(GameState::Results), apply_level)
+            .add_systems(OnExit(GameState::Restarting), apply_level);
     }
 }
 
@@ -291,7 +292,7 @@ fn apply_reloaded_level(
                 return;
             }
         }
-        GameState::Menu | GameState::Results => {}
+        GameState::Menu | GameState::Restarting | GameState::Results => {}
     }
 
     if store.recipes() != &level.recipes {
