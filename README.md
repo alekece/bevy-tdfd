@@ -69,7 +69,8 @@ Codex read. Each stage is started by hand; nothing runs on a schedule.
 
 `solve` takes one issue to a proven change and hands it to `ship`: `triage` → change with a test that proves it →
 `verify` → `simplify` → security review → `ship`, which loops `code-review` and `steward` and ends with
-`approvals`. In Copilot CLI run `/autopilot Solve issue #77 with the solve skill`; in Codex `$solve 77`.
+`approvals`. In Copilot CLI run `/autopilot Solve issue #77 with the solve skill`; in Codex `$solve 77`. Given a
+task instead of an issue, `solve` first writes and opens the issue, asking you any decision it leaves open.
 
 - **`triage`** checks an issue is ready, or asks the one decision that blocks it.
 - **`verify`** proves the issue's scenario: a headless test for game rules, the running game for what players see.
