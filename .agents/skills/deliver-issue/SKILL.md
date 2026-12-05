@@ -37,8 +37,8 @@ Run the smallest checks that prove the issue's verification scenario, and note e
 
 - `cargo +nightly fmt --all`, clippy and the targeted tests from [AGENTS.md](../../../AGENTS.md#commands). Run the
   whole test suite when the change touches shared code, data formats or configuration. CI runs the rest.
-- For a change the player can see or feel, exercise it in the running game with the [verify skill](../verify/SKILL.md)
-  and capture a screenshot or clip. If you can't, say why in the PR.
+- Prove the issue's verification scenario with the [verify skill](../verify/SKILL.md): a headless test for game
+  rules, the running game only for what the player sees or does. If you can't, say why in the PR.
 - Review the diff for security issues (for example with `/security-review`) and fix what you find.
 - Remove what the outcome doesn't need from the diff.
 

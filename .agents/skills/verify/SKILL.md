@@ -1,37 +1,50 @@
 ---
 name: verify
 description: >-
-  Run the game and exercise a change end to end, capturing a screenshot or clip as evidence. Use before opening or
-  updating a PR that changes gameplay, visuals, controls or UI, or when asked to verify, try it in game, or capture
-  evidence.
+  Prove a change does what its issue asks with the cheapest convincing evidence: a headless test for game rules,
+  the running game only for what a player sees or does. Use before opening or updating a PR, or when asked to
+  verify, try it in game, or capture evidence.
 ---
 
-# Verify a change in the game
+# Verify a change
 
-Show that the change does what its issue asks in the running game, and capture evidence a reader can trust. Report the
-steps you ran and what you saw; never report success without them.
+The issue's verification scenario and expected result define done. Use the first level below that proves them, then
+report the steps you ran and what you saw; never report success without them.
 
-## Run the game
+## 1. Game rules: a headless test
 
-- **Browser preview** (default): from the worktree, run `docker compose -p <worktree-folder> up --build -d` and open
-  <http://localhost:8080> in the browser tool. Stop it with `docker compose -p <worktree-folder> down` when done.
-- **Desktop**, when the change depends on audio, hot reload or native input: `cargo run --features dev`.
+For rules, timing, waves, economy, agent behavior or level flow, write the scenario as a test and run
+`cargo test --locked <test-name>`. Build it on `TestApp` in [`src/testing.rs`](../../../src/testing.rs):
+`App::level()` for the game flow, `App::headless()` for mechanics alone, and `advance_by` to move simulated time.
+Reuse module helpers such as `FarmApp` or `RecipeApp`. The passing test is the evidence; don't run the game too.
 
-## Exercise the change
+## 2. What the player sees or does: the running game
 
-Click the canvas, then use the controls in the [README](../../../README.md#current-prototype). Exercise the changed
-behavior and the nearby behavior it could break. Check a visible change against the GDD's
-[look and sound](../../../docs/GDD.md#look-and-sound) principles. For a character, keep its identity from its
-[turnaround](../../../art/references/README.md#character-turnarounds): silhouette and colors. The farm visual target
-is concept art, not a layout to match.
+Only for visuals, HUD, controls or feel. Exercise the scenario and the nearby behavior it could break, nothing more.
 
-## Capture evidence
+- **Browser preview** (default, for agents): start
+  `docker compose -p <worktree-folder> up --build -d` in the background as soon as the change compiles, and keep
+  working while it builds. Open <http://localhost:8080> in the browser tool, then stop it with
+  `docker compose -p <worktree-folder> down`.
+- **Desktop**, for audio, hot reload or native input: `cargo run --features dev`.
 
-- Screenshot the canvas element: one screenshot for a static change; for motion or interaction, frames at a fixed
-  interval named `frame-001.png`, `frame-002.png`, … and joined into a clip with
+Click the canvas, then use the controls in the [README](../../../README.md#current-prototype). Check a visible
+change against the GDD's [look and sound](../../../docs/GDD.md#look-and-sound) and a character against its
+[turnaround](../../../art/references/README.md#character-turnarounds): silhouette and colors.
+
+## Evidence
+
+- One screenshot of the canvas element for a static change. A clip only when motion or interaction is the point:
+  five to ten frames at a fixed interval named `frame-001.png`, … joined with
   `convert -delay 30 -loop 0 frame-*.png clip.gif`.
-- Save evidence under `.playwright-mcp/`, which Git ignores, and attach it to the PR description. Caption it with
-  what it shows and the commit it was taken from.
+- Save evidence under `.playwright-mcp/`, which Git ignores. Caption it in the PR with what it shows and the commit.
+
+## Keep it cheap
+
+- Go straight to the scenario; don't play through the level. A state that takes minutes of play to reach belongs
+  in a headless test.
+- Stop once you have seen the expected result. Retry a flaky step once, then report what happened.
+- If the game can't run for a reason outside the change, say so in the PR and rely on the headless evidence.
 
 ## Gotchas
 
@@ -40,8 +53,6 @@ is concept art, not a layout to match.
   Run the same command with `BUILDX_BUILDER=default`.
 - The preview always uses port 8080. If another worktree's preview holds it, don't stop it: use the desktop build
   or say the preview was unavailable.
-- The canvas is a fixed 1280×720. A viewport screenshot crops it or adds empty space; screenshot the canvas element.
-- Keys do nothing until the canvas has focus.
-- 404 errors for `favicon.ico` and `*.meta` files in the console are expected.
-- The level clock runs in real time; the HUD shows when the next wave arrives.
+- The canvas is a fixed 1280×720. Screenshot the canvas element, not the viewport.
+- Keys do nothing until the canvas has focus. 404 errors for `favicon.ico` and `*.meta` files are expected.
 - Uploading images to a PR needs the maintainer's own GitHub login; app tokens are rejected.
