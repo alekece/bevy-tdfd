@@ -64,16 +64,38 @@ The ward lies beneath crops and marks defended ground, not the reach of a melee 
 
 ## Working with agents
 
-Follow the [manual issue-to-PR pilot](WORKFLOW.md) in Copilot, Codex or Claude Code. The author verifies and opens a
-PR, a fresh reviewer examines the change, and the Steward handles individual GitHub events. Readiness is reported
-without approving or merging. The [audit skill](.github/skills/audit/SKILL.md) is separate: it reviews code on `main`.
+Agents follow [`AGENTS.md`](AGENTS.md) and the skills in [`.agents/skills/`](.agents/skills/), which Copilot and
+Codex read there and Claude Code reads through `.claude/skills/`. Each stage is started by hand; nothing runs on a
+schedule.
+
+1. **Deliver:** `deliver-issue` takes an issue to a verified PR and asks for a review. In Copilot CLI run
+   `/autopilot Deliver issue #77 with the deliver-issue skill`; in Claude Code `/deliver-issue 77`; in Codex
+   `$deliver-issue 77`.
+2. **Review:** `code-review` reviews the PR in a fresh session against [`REVIEW.md`](REVIEW.md), then only the new
+   diff after each push.
+3. **Steward:** `steward` handles one event on the PR, such as a review, a failed check or a conflict, and escalates
+   with the `needs-attention` label after three tries. To wait for the next event instead of polling, run:
+
+   ```sh
+   gh event listen --resource <pr-url> \
+     --event com.github.pull_request.review.submitted.v1 \
+     --event com.github.pull_request.check_suite.status.changed.v1 \
+     --event com.github.pull_request.merge_conflict.v1
+   ```
+
+4. **Approvals:** `approvals` reports, in observe mode, what the latest commit still needs under
+   [`.claude/approvals.yml`](.claude/approvals.yml). The maintainer approves and squash-merges.
+
+`code-review`, `steward` and `approvals` hold nothing specific to this game, so they can move to your personal skills.
+Claude Code also ships its own `/code-review` and `/steward`, which read the same `CLAUDE.md` and `REVIEW.md`. The
+`audit` skill reviews code already on `main`.
 
 ## Documentation
 
 - [`AGENTS.md`](AGENTS.md): project conventions and commands.
-- [`WORKFLOW.md`](WORKFLOW.md): delivery procedure and manual rehearsal.
-- [`REVIEW.md`](REVIEW.md): review rules and risk levels.
-- [Agent skills](.github/skills/): how agents review and look after open PRs and audit `main`.
+- [`REVIEW.md`](REVIEW.md): what reviewers flag.
+- [`.claude/approvals.yml`](.claude/approvals.yml): which changes need a person's approval.
+- [Agent skills](.agents/skills/): how agents deliver issues, verify in game, review, look after PRs and audit.
 - [Game design document](docs/GDD.md): current game direction.
 - [Farm art references](art/references/): level visual target, scale lineup and character turnarounds.
 - [Feature designs](docs/superpowers/specs/): what each change set out to do. `docs/adr/`: architecture decisions.

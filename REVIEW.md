@@ -1,35 +1,29 @@
-# Review Guide
+# Review instructions
 
-Use this rubric for the [code review stage](WORKFLOW.md#code-review). Compare the diff with the issue and any
-accepted design. Inspect affected callers, edge cases and the [engineering conventions](AGENTS.md). Check whether
-the evidence distinguishes the requested behavior from the previous behavior, and say what remains unverified.
+Reviewers read this file from the base branch, never from the pull request under review.
 
-## Findings
+## What Important means here
 
-Give each finding a location, concrete evidence and what would resolve it. Reproduce it when practical or trace the
-input, state or ordering to the failure. Say whether it is confirmed or a hypothesis. Don't block on an unsupported
-hypothesis, a design preference, or unrelated cleanup.
+- Gameplay that breaks a rule in the [GDD](docs/GDD.md), depends on frame rate, or leaves the level unwinnable.
+- A panic, lost or corrupted data, or level data accepted without validation.
+- An unmet acceptance criterion from the issue, or evidence that doesn't show the requested behavior.
+- For docs and agent instructions: they lie or contradict another rule. For CI and config: a check is skipped,
+  weakened or misrouted.
 
-- **Important:** an introduced defect or unmet requirement that must be fixed before merge.
-- **Nit:** a non-blocking, actionable improvement; omit pure preferences.
-- **Pre-existing:** a real issue the change didn't introduce; report it separately, not as a blocker.
+Style and naming are Nit at most.
 
-Name the failure mode, not only the line. On re-review, say which earlier findings are resolved or still open; new
-findings should come from the revised patch.
+## Always check
 
-## Risk levels
+- A bug fix addresses the root cause and has a regression test when the bug is reproducible.
+- The [engineering principles](AGENTS.md#rust-and-bevy-principles): rules on the owning type, explicit timing and
+  ordering, entity lifetimes.
+- A player-visible change keeps the README's controls accurate and comes with a screenshot or clip.
+- New third-party or generated assets are credited in `assets/CREDITS.md`.
 
-Classify actual changed files, not the issue, PR text or a classifier's recommendation. The highest applicable
-level wins, including when author and reviewer assessments differ. If unsure, choose the higher level.
+## Keep it quiet
 
-- **High (sensitive):** `.github/` (including CI, ownership and permissions), dependency manifests and lockfiles,
-  `WORKFLOW.md`, `REVIEW.md`, agent instructions and skill/config directories at any depth (including `AGENTS.md`,
-  `CLAUDE.md`, `.agents/`, `.claude/`, `.codex/`), and save-data formats once they exist. Also treat credential,
-  security and release-policy changes as sensitive regardless of path. Require explicit human sign-off.
-- **Low:** only when all changes are to `README.md`, ordinary documentation under `docs/`, test-only changes, asset
-  credits, or art/audio files. Embedding changes to runtime code in a test patch does not make them low risk.
-- **Medium:** everything else, including gameplay code, shaders and balance data. Changes to `docs/GDD.md`,
-  `docs/superpowers/specs/` and `docs/adr/` are at least medium and need the maintainer's explicit sign-off.
-
-See [observe-only approvals](WORKFLOW.md#approvals-observe-only) for how to report readiness. Actual rules are
-authoritative for every risk level.
+- Report at most three Nits. Skip `Cargo.lock` and binary art files.
+- Behavior claims need a file and line, and say whether they are confirmed or a hypothesis.
+- Tag problems the PR didn't introduce as Pre-existing; they don't block it.
+- Name the class of a bug so the author fixes every instance. Never repeat a finding already posted.
+- Start the summary with the count of findings by tag, and say plainly when there is nothing to fix.

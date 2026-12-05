@@ -41,13 +41,14 @@ Close the previous `audit` issue and open a new one covering the agent PRs merge
 - **rounds:** pushes after the PR was ready, not counting merges of `main`;
 - **outcome:** approved as is, approved after asking for changes, reverted, or followed by a `bug` issue that names
   the PR;
-- the observe-mode answer from its Risk section next to that outcome;
+- the **Observe** line of its latest `approvals` report (`<!-- approvals sha=... -->`) next to that outcome;
 - every area with the date it was last audited, carried over from the previous summary and updated from this
   week's pass comments.
 
-When 10 merged agent PRs have an observe-mode answer, say whether low-risk approvals could be loosened. Recommend it
-only if at least five of those PRs were answered "would not need the maintainer" and none of them was approved after
-changes, reverted or followed by a bug; otherwise list the counterexamples or say that evidence is still too thin.
+When 10 merged agent PRs have an approvals report, say whether the policy in `.claude/approvals.yml` could be
+enforced. Recommend it only if at least five of those PRs could have merged without the maintainer and none of them
+was approved after changes, reverted or followed by a bug; otherwise list the counterexamples or say that evidence
+is still too thin.
 
 ## Summary
 
@@ -57,5 +58,5 @@ One line per issue opened and the area covered. If nothing was worth opening, sa
 
 - The `audit` label may not exist yet; create it with `gh label create`.
 - A finding in code changed by an open PR belongs on that PR, not in a new issue.
-- Agent PRs are those not authored by the code owner in `.github/CODEOWNERS`. Flag one whose Risk section has no
-  observe-mode answer, only the template's hint or nothing, instead of leaving it out.
+- Agent PRs are those not authored by the code owner in `.github/CODEOWNERS`. Flag one merged without an
+  approvals report instead of leaving it out.

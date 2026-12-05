@@ -18,8 +18,8 @@ for static appearance or a short clip for motion or interaction. Say if you coul
 
 ## Risk
 
-<!-- Level from REVIEW.md and why. After opening, record reviewer status and remaining blockers for the current SHA.
-Observe mode: would this still need the maintainer if low-risk changes merged without approval? Why? -->
+<!-- What could break, and what a reviewer should look at closely. The approvals report on the PR gives the
+sign-off it needs. -->
 
 ## How to revert
 
