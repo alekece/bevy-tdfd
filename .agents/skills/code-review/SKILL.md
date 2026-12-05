@@ -1,9 +1,9 @@
 ---
 name: code-review
 description: >-
-  Review an open pull request as a fresh reviewer: check the diff against its issue and verification evidence,
-  confirm each finding, and post them as tagged review comments. Use for "review PR #n", or when a PR opens or
-  gets new commits.
+  Review an open pull request as a fresh reviewer, or code already on the default branch to catch old bugs: confirm
+  each finding, then post PR findings as tagged review comments or open issues for existing code. Use for "review
+  PR #n", when a PR opens or gets new commits, or for "review <area>", "find bugs in main" or "audit".
 ---
 
 # Review a pull request
@@ -71,6 +71,23 @@ After three reviews of the same PR with an Important finding still open, post on
 body that the maintainer should step in and the approach may need rethinking.
 
 When asked for a dry run, return the review instead of posting it.
+
+## Existing code
+
+When asked to review code already on the default branch instead of a PR, take one area, such as a path or module.
+Without one, pick an area that changed recently or has few tests, and say which. Read it in a detached worktree on
+the latest default branch, with the same rules as above.
+
+- Look for bugs (a concrete input, state or ordering that gives a wrong result), refactors the agent instructions'
+  conventions call for where the code would be clearly simpler or safer, and rules or invariants without a test.
+  Confirm each finding as for a PR.
+- Search open and closed issues first: skip duplicates, and kinds of finding the maintainer closed as not planned.
+  A finding in code that an open PR changes belongs on that PR.
+- Open at most three issues, only for findings worth fixing now, with the repository's issue form: the file and
+  line, the evidence, whether it is confirmed or a hypothesis, and the outcome a fix should reach. Label each by kind,
+  such as `bug` or `enhancement`. Leave design questions to the maintainer.
+
+On a dry run, return the findings instead of opening issues.
 
 ## Gotchas
 
