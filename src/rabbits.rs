@@ -121,7 +121,8 @@ fn spawn_rabbits(
 mod tests {
     use super::*;
     use crate::farmer::testing::{Farm, FarmApp, PLOT_A, PLOT_B, SECOND};
-    use crate::mechanics::targeting::{Tags, Target};
+    use crate::mechanics::movement::MoveTo;
+    use crate::mechanics::targeting::{Distracted, Tags, Target};
     use crate::testing::{STEP, TestApp};
 
     #[test]
@@ -213,6 +214,50 @@ mod tests {
             .insert(Tags::new(["enemy"]));
         app.advance_by(SECOND);
         assert!(rabbit_position(&mut app).distance(danger) > 1.5);
+    }
+
+    #[test]
+    fn a_rabbit_resumes_harvesting_after_fleeing() {
+        let mut farm = Farm::new(1);
+        farm.rabbits.count = 1;
+        let mut app = farm.start();
+
+        app.advance_by(12 * SECOND);
+        let rabbit = app
+            .world_mut()
+            .query_filtered::<Entity, With<FarmerRabbit>>()
+            .single(app.world())
+            .unwrap();
+        let crop = app.crops()[0];
+        let rabbit_position = app.world().get::<Transform>(rabbit).unwrap().translation;
+
+        assert_eq!(app.world().get::<Target>(rabbit).unwrap().0, crop);
+        let danger = app
+            .world_mut()
+            .spawn((
+                Tags::new(["enemy"]),
+                Transform::from_translation(rabbit_position + Vec3::X),
+            ))
+            .id();
+        app.update();
+
+        assert!(app.world().get::<Distracted>(rabbit).is_some());
+        assert!(app.world().get::<MoveTo>(rabbit).is_some());
+        assert!(app.world().get::<Target>(rabbit).is_none());
+        assert_eq!(app.held("a"), 0);
+
+        app.world_mut().despawn(danger);
+        app.update();
+
+        assert!(app.world().get::<Distracted>(rabbit).is_none());
+        assert!(app.world().get::<MoveTo>(rabbit).is_none());
+
+        // Target selection runs before flee recovery, so it can retarget on the next tick.
+        app.update();
+        assert_eq!(app.world().get::<Target>(rabbit).unwrap().0, crop);
+
+        app.advance_by(10 * SECOND);
+        assert_eq!(app.held("a"), 1);
     }
 
     #[test]

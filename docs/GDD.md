@@ -74,8 +74,9 @@ return. Gold buys defenders and care for them. Later, cooking and offerings give
   the player can keep playing or choose to retry or quit.
 - In a campaign level, victory comes when the final wave has finished spawning, no enemies remain
   (including those raiding a bed), and the crystal is standing. The clock forecasts attacks, not victory.
-- A results screen shows a score. Levels can be replayed to beat it, and some are designed around a
-  particular strategy.
+- A results screen shows a score: a rating from the crystal's remaining health, **full success** at 100%,
+  **partial success** from 50 to 99%, and **low success** below 50%. A defeat shows no rating. Levels can
+  be replayed to beat it, and some are designed around a particular strategy.
 
 ### Waves
 
@@ -353,9 +354,6 @@ levels, procedural generation and unlock timing are not decisions for the protot
 
 Proposals are suggestions, not decisions.
 
-- **Score.** Two options: a formula counting gold earned (not gold held), the crystal's remaining health
-  and the defenders used; or a simple rating from the crystal's health alone (100%: full success,
-  50 to 99%: partial success, below 50%: low success).
 - **Trip balance.** Playtest the fixed trip duration before deciding whether larger shipments take longer.
 - **Blue Moon warning.** Either a short warning of about 10 to 13 seconds, or only the timeline showing it
   coming. To settle by playtesting.

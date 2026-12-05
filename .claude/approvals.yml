@@ -1,0 +1,37 @@
+# Observe mode: reports what each pull request would need and enforces nothing. No rule reads a classifier or
+# Claude's review, so evaluating it starts no billed run. GitHub branch rules and CODEOWNERS still decide merges.
+version: 1
+mode: observe
+rules:
+  - purpose: "Documentation, asset credits and art references need a person, unless only trusted authors wrote them."
+    paths: ["README.md", "docs/**", "art/**", "assets/CREDITS.md"]
+    verdict: { claude: comments, seats: [{ count: 1, from: [humans, "!pr/opened_by"] }] }
+    override:
+      - { if: "ALL pr/authors = ['alekece', bot:alekece-worker]", verdict: { claude: comments, seats: 0 } }
+
+  - purpose: "Game code, shaders and level data need a person who didn't open the PR."
+    paths: ["**", "!README.md", "!docs/**", "!art/**", "!assets/CREDITS.md"]
+    verdict: { claude: comments, seats: [{ count: 1, from: [humans, "!pr/opened_by"] }] }
+
+  - purpose: "Game direction and design records need a person who didn't open the PR."
+    paths: ["docs/GDD.md", "docs/superpowers/specs/**", "docs/adr/**"]
+    verdict: { claude: comments, seats: [{ count: 1, from: [humans, "!pr/opened_by"] }] }
+
+  - purpose: "CI, dependencies, build settings and agent rules always need a person who didn't open the PR."
+    paths:
+      - ".github/**"
+      - "**/.agents/**"
+      - "**/.claude/**"
+      - "**/AGENTS.md"
+      - "**/CLAUDE.md"
+      - "**/REVIEW.md"
+      - ".mcp.json"
+      - ".cargo/**"
+      - "rust-toolchain*"
+      - "**/build.rs"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "Dockerfile"
+      - "compose.yaml"
+    nested: inherit
+    verdict: { claude: comments, seats: [{ count: 1, from: [humans, "!pr/opened_by"] }] }

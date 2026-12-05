@@ -9,12 +9,12 @@ Closes #
 
 ## Testing
 
-<!-- The commands you ran and their results, and what they leave unverified. -->
+<!-- Actual commands or steps, observed results, and anything relevant you could not verify. -->
 
 ## Risk
 
-<!-- Level from REVIEW.md and why. Reviewer verdict, blockers fixed, remaining findings.
-Observe mode: would this change still need the maintainer if low-risk changes merged without approval? Why? -->
+<!-- What could break, and what a reviewer should look at closely. The approvals report on the PR gives the
+sign-off it needs. -->
 
 ## How to revert
 
