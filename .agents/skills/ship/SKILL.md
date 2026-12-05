@@ -11,6 +11,18 @@ description: >-
 Take what is in the current worktree to an open pull request and see it through review. Approving and merging stay
 with people.
 
+## Setup
+
+Read `config.json` beside this file. It names the model for each subagent role:
+
+```json
+{ "models": { "code-review": "<model>", "steward": "<model>" } }
+```
+
+When the file or a role is missing, list the models you can start subagents with, ask the user which one each role
+should use, and save the answers there. Suggest a strong model for `code-review`, from a different family than the
+one writing the code, and a fast one for `steward`.
+
 ## Before committing
 
 - Show `git status` and commit only the files that belong to the change. Leave out anything that looks like a secret
@@ -29,11 +41,11 @@ missing, saying what would make it ready. When the branch already has a PR, push
 
 ## Review loop
 
-1. **Review:** ask for a review with the `code-review` skill in a fresh subagent or session; never review your own
+1. **Review:** run the `code-review` skill in a fresh subagent on the `code-review` model; never review your own
    work.
-2. **Act:** when the review leaves inline findings, a check fails or the PR conflicts, handle that with the
-   `steward` skill. A push goes back to step 1, which reviews only the new diff. Replies without a push go back to
-   `code-review`, which only checks its threads against them.
+2. **Act:** when the review leaves inline findings, a check fails or the PR conflicts, run the `steward` skill in a
+   subagent on the `steward` model. A push goes back to step 1, which reviews only the new diff. Replies without a
+   push go back to `code-review`, which only checks its threads against them.
 3. **Wait** for the next event instead of polling, with `gh event listen --resource <pr-url>` on review, check suite
    and merge-conflict events, and handle it as in step 2.
 
