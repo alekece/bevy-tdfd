@@ -2,7 +2,7 @@
 name: solve
 description: >-
   Solve a GitHub issue, or a task it first turns into one: triage it, make the smallest change with a test that
-  proves it, verify, simplify and review it for security, then hand it to ship. Use for "solve #n", "solve <task>",
+  proves it, verify, simplify and, when it matters, review it for security, then hand it to ship. Use for "solve #n", "solve <task>",
   "work on #n", "fix #n" or "implement #n".
 ---
 
@@ -31,7 +31,9 @@ and continue with it.
    instructions list: format, lint and the targeted tests, and the full suite when the change touches shared code or
    configuration. Leave the rest to CI.
 5. **Simplify** the diff with `simplify`, then rerun the checks it touched.
-6. **Secure.** Review the diff for security issues, for example with `/security-review`, and fix what you find.
+6. **Secure,** when the diff touches untrusted input, external data, files, the network, processes, credentials,
+   dependencies, CI or build settings: review it for security issues, for example with `/security-review`, and
+   fix what you find. Otherwise skip it and say why in the PR.
 7. **Ship** with `ship`, passing the evidence from steps 3 and 4. It opens the PR, loops `code-review` and
    `steward`, and ends with `approvals`.
 
