@@ -23,6 +23,8 @@ pub enum GameState {
     Menu,
     /// Playing a level.
     InLevel,
+    /// Leaving the current level to start the same one fresh, with no UI of its own.
+    Restarting,
     /// Showing the outcome of the last level.
     Results,
 }
@@ -132,8 +134,13 @@ pub enum LevelStatus {
     Ended(LevelOutcome),
 }
 
-/// The game's own schedule sets. All of them only run while a level is played and
-/// [`LevelStatus::Running`].
+/// Whether the level is paused through the in-level menu. Simulation and input gate on this in
+/// addition to [`LevelStatus`]; presentation stays frozen too, since the menu covers it.
+#[derive(Resource, Debug, Default, PartialEq, Eq)]
+pub struct LevelPaused(pub bool);
+
+/// The game's own schedule sets. All of them only run while a level is played,
+/// [`LevelStatus::Running`] and not [`LevelPaused`].
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GameSet {
     /// `Update`: turn player input into orders.
@@ -157,12 +164,14 @@ impl Plugin for GamePlugin {
             .init_resource::<SelectedDifficulty>()
             .init_resource::<LevelClock>()
             .init_resource::<LevelStatus>()
+            .init_resource::<LevelPaused>()
             .configure_sets(
                 Update,
                 (GameSet::Input, GameSet::CargoInput, GameSet::Presentation)
                     .chain()
                     .run_if(in_state(GameState::InLevel))
-                    .run_if(level_running),
+                    .run_if(level_running)
+                    .run_if(level_unpaused),
             )
             .configure_sets(
                 FixedUpdate,
@@ -183,7 +192,8 @@ impl Plugin for GamePlugin {
                 )
                     .chain()
                     .run_if(in_state(GameState::InLevel))
-                    .run_if(level_running),
+                    .run_if(level_running)
+                    .run_if(level_unpaused),
             )
             .add_systems(OnEnter(GameState::InLevel), start_level_clock)
             .add_systems(FixedUpdate, advance_level_clock.in_set(GameSet::Clock));
@@ -194,9 +204,18 @@ fn level_running(status: Res<LevelStatus>) -> bool {
     *status == LevelStatus::Running
 }
 
-fn start_level_clock(mut clock: ResMut<LevelClock>, mut status: ResMut<LevelStatus>) {
+fn level_unpaused(paused: Res<LevelPaused>) -> bool {
+    !paused.0
+}
+
+fn start_level_clock(
+    mut clock: ResMut<LevelClock>,
+    mut status: ResMut<LevelStatus>,
+    mut paused: ResMut<LevelPaused>,
+) {
     clock.elapsed = Duration::ZERO;
     *status = LevelStatus::Running;
+    paused.0 = false;
 }
 
 fn advance_level_clock(time: Res<Time>, mut clock: ResMut<LevelClock>) {

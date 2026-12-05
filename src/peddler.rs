@@ -15,7 +15,7 @@ use bevy::prelude::*;
 use serde::Deserialize;
 
 use crate::farmer::Farmer;
-use crate::game::{GameSet, GameState, LevelClock, LevelStatus, Timeline};
+use crate::game::{GameSet, GameState, LevelClock, LevelPaused, LevelStatus, Timeline};
 use crate::level::validate::{LevelError, LevelValue, Validate};
 use crate::map::{PEDDLER_COLOR, Peddler};
 use crate::mechanics::Phase;
@@ -187,11 +187,12 @@ impl FromWorld for PeddlerLooks {
 struct PeddlerClicks<'w> {
     placement: Res<'w, Placement>,
     status: Res<'w, LevelStatus>,
+    paused: Res<'w, LevelPaused>,
 }
 
 impl PeddlerClicks<'_> {
     fn enabled(&self) -> bool {
-        *self.placement == Placement::Idle && *self.status == LevelStatus::Running
+        *self.placement == Placement::Idle && *self.status == LevelStatus::Running && !self.paused.0
     }
 }
 
@@ -854,6 +855,16 @@ mod tests {
         app.advance_by(AWAY_NOTICE_DURATION);
         assert!(!panel(&mut app).contains("selling downstairs"));
         assert!(app.world().get::<PeddlerTrip>(trader).is_some());
+    }
+
+    #[test]
+    fn clicking_the_peddler_while_paused_does_not_open_the_chooser() {
+        let (mut app, seller, trader) = setup();
+        app.insert_resource(LevelPaused(true));
+
+        press(&mut app, trader, PointerButton::Primary);
+
+        assert!(app.world().get::<ShipmentSelection>(seller).is_none());
     }
 
     #[test]

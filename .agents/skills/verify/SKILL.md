@@ -22,11 +22,12 @@ Reuse module helpers such as `FarmApp` or `RecipeApp`. The passing test is the e
 
 Only for visuals, HUD, controls or feel. Exercise the scenario and the nearby behavior it could break, nothing more.
 
-- **Browser preview** (default, for agents): start
+- **Desktop** (default, when a display is available): `cargo run --features dev`. Needed anyway for audio, hot
+  reload or native input.
+- **Browser preview**, only when no display is available: start
   `docker compose -p <worktree-folder> up --build -d` in the background as soon as the change compiles, and keep
   working while it builds. Open <http://localhost:8080> in the browser tool, then stop it with
   `docker compose -p <worktree-folder> down`.
-- **Desktop**, for audio, hot reload or native input: `cargo run --features dev`.
 
 Click the canvas, then use the controls below. Check a visible change against the GDD's
 [look and sound](../../../docs/GDD.md#look-and-sound) and a character against its
@@ -42,10 +43,11 @@ Click the canvas, then use the controls below. Check a visible change against th
 
 ## Evidence
 
-- One screenshot of the canvas element for a static change. A clip only when motion or interaction is the point:
-  five to ten frames at a fixed interval named `frame-001.png`, … joined with
-  `convert -delay 30 -loop 0 frame-*.png clip.gif`.
-- Save evidence under `.playwright-mcp/`, which Git ignores. Caption it in the PR with what it shows and the commit.
+- One screenshot of the game window for a static change (the canvas element, when using the browser preview). A
+  clip only when motion or interaction is the point: five to ten frames at a fixed interval named `frame-001.png`,
+  … joined with `convert -delay 30 -loop 0 frame-*.png clip.gif`.
+- Save evidence under `.playwright-mcp/`, which Git ignores regardless of which preview captured it. Caption it in
+  the PR with what it shows and the commit.
 
 ## Keep it cheap
 
